@@ -147,6 +147,7 @@ VITE_ANCHOR_EXPLORER_TX_URL=https://sepolia.etherscan.io/tx/
 | Deploy fails and the logs say `Invalid server configuration` | A variable is missing or too short. Each secret must be 32+ characters and all three must be different. The log line names the variable. |
 | The site loads, but logging in does nothing or says "CSRF Protection: Origin mismatch" | `FRONTEND_URL` doesn't match the address in the browser exactly. It must start with `https://` and have no `/` at the end. Fix it, then the service redeploys by itself. |
 | `Can't reach database server` in the logs | Check `DATABASE_URL` is exactly `${{Postgres.DATABASE_URL}}` and the Postgres service is running. |
+| Logs say `Error: P3009 ... migration ... failed` | An earlier deploy left a failed migration in the online database. If the database holds nothing you need (a new deploy), delete the **Postgres** service, add a new one named `Postgres`, re-link `DATABASE_URL` and deploy again. |
 | The first visit takes a few seconds | The free plan put the server to sleep. That's normal. |
 | The site stopped working late in the month | The $5 monthly credit ran out. It comes back next month, or upgrade to Hobby. |
 | Passkeys / Touch ID stopped working after changing the address | Passkeys are tied to the address they were made on. Register them again on the new address. |

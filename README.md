@@ -352,6 +352,7 @@ The `Dockerfile` and `railway.json` in this folder already tell Railway how to b
 | Logs say `Invalid server configuration` | A variable is missing, or a secret is shorter than 32 characters. The log line names it. |
 | Login does nothing, or says "CSRF Protection: Origin mismatch" | `FRONTEND_URL` doesn't exactly match the address in the browser. |
 | `Can't reach database server` | Check `DATABASE_URL` is `${{Postgres.DATABASE_URL}}` and Postgres is running. |
+| Logs say `Error: P3009 ... migration ... failed` | An earlier deploy left a failed migration in the online database. If the database holds nothing you need (a new deploy), delete the **Postgres** service, add a new one named `Postgres`, re-link `DATABASE_URL` and deploy again. |
 | Site stopped late in the month | The free $5 ran out. It comes back next month. |
 
 Logs: dashboard → **nexlock** → **Deployments** → **View logs**, or `railway logs`. For more detail, see [DEPLOY.md](DEPLOY.md).
