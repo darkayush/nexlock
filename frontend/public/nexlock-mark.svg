@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 84 113" role="img" aria-label="NexLock">
+  <!-- Traced from the NexLock logo: two hexagonal links joined by a diagonal band -->
+  <path fill="#57B786" fill-rule="evenodd" d="M48 10 L75 25.5 L75 45.5 L86 52 L86 95 L83 96.5 L26 64.5 L24.5 64.5 L24.5 87 L48 100 L61.5 93.5 L74 101 L48 115 L10 94 L10 52 L21 45.5 L21 25.5 Z M33 33 L48.8 23.6 L63.5 32 L63.8 51 L72 48 L72 74 L33 52 Z"/>
+  <!-- The fold where the band passes under the top link -->
+  <path fill="#0B0D0C" d="M72 48 L49 61.6 L61.5 68.4 L72 63 Z"/>
+</svg>

@@ -1,0 +1,179 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                 String               @id @default(uuid())
+  email              String               @unique
+  passwordHash       String               // Stored Hash = Argon2(AH)
+  userSalt           String               // Salt for client-side Argon2 derivation
+  protectedSVK       String               // Client-side encrypted Symmetric Vault Key (AES-256-GCM)
+  publicKey          String?              // Base64 public key (asymmetric exchange)
+  privateKeyEnc      String?              // Base64 private key encrypted with EK (asymmetric exchange)
+  recoveryHash       String?              // Argon2 hash of recovery key phrase
+  twoFactorSecret    String?              // TOTP secret key
+  isTwoFactorEnabled Boolean              @default(false)
+  lastTotpStep       Int?                 // Last accepted TOTP time step (blocks code replay)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  vaultItems         VaultItem[]
+  sessions           Session[]
+  biometrics         WebAuthnCredential[]
+  orgMemberships     OrganizationMember[]
+  grantorEmergency   EmergencyAccess[]    @relation("GrantorEmergency")
+  trusteeEmergency   EmergencyAccess[]    @relation("TrusteeEmergency")
+  activityLogs       ActivityLog[]
+  vaultCommitments   VaultCommitment[]
+}
+
+enum VaultItemType {
+  LOGIN
+  NOTE
+  CARD
+}
+
+model VaultItem {
+  id            String        @id @default(uuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId         String?       // Optional: belongs to an organization/team vault
+  organization  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  type          VaultItemType
+  name          String        // Encrypted name (JSON string of {ciphertext, iv})
+  encryptedData String        // Encrypted JSON data details
+  favorite      Boolean       @default(false)
+  isTrash       Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceName   String
+  ipAddress    String
+  tokenVersion Int      @default(1)
+  lastActive   DateTime @default(now())
+  createdAt    DateTime @default(now())
+}
+
+model WebAuthnCredential {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String   @unique
+  publicKey    String   // Base64 encoded public key
+  counter      Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model Organization {
+  id        String               @id @default(uuid())
+  name      String
+  createdAt DateTime             @default(now())
+  members   OrganizationMember[]
+  items     VaultItem[]
+}
+
+model OrganizationMember {
+  id              String       @id @default(uuid())
+  orgId           String
+  organization    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            String       // "OWNER", "ADMIN", "MEMBER"
+  encryptedOrgKey String       // Organization Symmetric Key encrypted with the user's public key
+  createdAt       DateTime     @default(now())
+}
+
+model EmergencyAccess {
+  id           String    @id @default(uuid())
+  grantorId    String
+  grantor      User      @relation("GrantorEmergency", fields: [grantorId], references: [id], onDelete: Cascade)
+  trusteeId    String
+  trustee      User      @relation("TrusteeEmergency", fields: [trusteeId], references: [id], onDelete: Cascade)
+  waitHours    Int       @default(24)
+  status       String    // "PENDING", "APPROVED", "REQUESTED", "REVOKED"
+  requestedAt  DateTime?
+  encryptedSVK String?   // Grantor's SVK encrypted with trustee's public key
+  createdAt    DateTime  @default(now())
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String   // e.g. "LOGIN", "ITEM_DECRYPT", "ORG_CREATE"
+  details   String?  // Meta details (User-Agent, IP, etc.)
+  createdAt DateTime @default(now())
+  // Per-user hash chain: hash = sha256(prevHash | chainSeq | userId | action | details | createdAt).
+  // Null for entries written before the chain existed.
+  chainSeq  Int?
+  prevHash  String?
+  hash      String?
+
+  @@unique([userId, chainSeq])
+}
+
+// Client-authored commitment to the whole vault after each change.
+// root: Merkle root over every item's ciphertext and flags (computed client-side)
+// tag:  HMAC with a key derived from the master key, so the server cannot forge one
+model VaultCommitment {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seq       Int
+  root      String
+  tag       String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, seq])
+}
+
+// One global Merkle tree per epoch, whose root is anchored on Ethereum
+model AnchorEpoch {
+  id          String       @id @default(uuid())
+  epoch       Int          // Matches the NexLockAnchor contract's epoch number
+  root        String       // 0x-prefixed hex
+  leafCount   Int
+  chainId     Int
+  contract    String
+  txHash      String?
+  blockNumber Int?
+  status      String       // "PENDING", "ANCHORED", "FAILED"
+  error       String?
+  createdAt   DateTime     @default(now())
+  anchoredAt  DateTime?
+  leaves      AnchorLeaf[]
+
+  // A redeployed contract (e.g. a restarted local chain) starts again at epoch 1
+  @@unique([contract, epoch])
+}
+
+model AnchorLeaf {
+  id     String      @id @default(uuid())
+  epochId String
+  anchor  AnchorEpoch @relation(fields: [epochId], references: [id], onDelete: Cascade)
+  index  Int         // Position in the sorted leaf list
+  userId String
+  kind   String      // "vault" or "audit"
+  data   String      // Exact leaf preimage (see integrity/leaves.ts)
+
+  @@unique([epochId, index])
+  @@index([userId, epochId])
+}
+
+// Single-use WebAuthn ceremony challenges (registration and login)
+model WebAuthnChallenge {
+  key       String   @id // "reg:<userId>" or "auth:<email>"
+  challenge String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

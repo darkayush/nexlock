@@ -1,0 +1,16 @@
+# Secrets must never be sent to the builder or baked into the image.
+# Set them as Railway variables instead.
+**/.env
+**/.env.*
+!**/.env.example
+
+**/node_modules
+**/dist
+**/*.log
+.DS_Store
+
+# Not part of the server image
+blockchain
+extension
+README.md
+DEPLOY.md

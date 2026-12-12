@@ -1,0 +1,7 @@
+# Secrets: never commit
+.env
+node_modules
+cache
+artifacts
+typechain-types
+coverage

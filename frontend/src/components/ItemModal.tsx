@@ -1,0 +1,449 @@
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { useVaultStore } from '../store/vault.store.js';
+import type { DecryptedItem, VaultItemType } from '../store/vault.store.js';
+import { PasswordGenerator } from './PasswordGenerator.js';
+import { X, Eye, EyeOff, Sparkles, Loader2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+// three.js is loaded only when a 3D preview is actually shown
+const Card3D = lazy(() => import('./three/Card3D.js'));
+const Lock3D = lazy(() => import('./three/Lock3D.js'));
+const Note3D = lazy(() => import('./three/Note3D.js'));
+
+interface ItemModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  editItem: DecryptedItem | null;
+  defaultType?: VaultItemType;
+}
+
+export const ItemModal: React.FC<ItemModalProps> = ({
+  isOpen,
+  onClose,
+  editItem,
+  defaultType = 'LOGIN',
+}) => {
+  const { createItem, updateItem } = useVaultStore();
+
+  const [type, setType] = useState<VaultItemType>(defaultType);
+  const [name, setName] = useState('');
+  const [favorite, setFavorite] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Login Specific
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [url, setUrl] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showGenerator, setShowGenerator] = useState(false);
+
+  // Card Specific
+  const [cardholder, setCardholder] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [expiration, setExpiration] = useState('');
+  const [cvc, setCvc] = useState('');
+  const [cvcFocused, setCvcFocused] = useState(false);
+
+  // Common Notes
+  const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      if (editItem) {
+        setType(editItem.type);
+        setName(editItem.name);
+        setFavorite(editItem.favorite);
+        setNotes(editItem.data.notes || '');
+
+        if (editItem.type === 'LOGIN') {
+          setUsername(editItem.data.username || '');
+          setPassword(editItem.data.password || '');
+          setUrl(editItem.data.url || '');
+        } else if (editItem.type === 'CARD') {
+          setCardholder(editItem.data.cardholder || '');
+          setCardNumber(editItem.data.number || '');
+          setExpiration(editItem.data.expiration || '');
+          setCvc(editItem.data.cvc || '');
+        }
+      } else {
+        // Reset fields for new item
+        setType(defaultType);
+        setName('');
+        setFavorite(false);
+        setNotes('');
+        setUsername('');
+        setPassword('');
+        setUrl('');
+        setCardholder('');
+        setCardNumber('');
+        setExpiration('');
+        setCvc('');
+      }
+      setError(null);
+      setShowPassword(false);
+      setShowGenerator(false);
+    }
+  }, [isOpen, editItem, defaultType]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError('Item name is required');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    let data: any = { notes };
+    if (type === 'LOGIN') {
+      data = { ...data, username, password, url };
+    } else if (type === 'CARD') {
+      data = { ...data, cardholder, number: cardNumber, expiration, cvc };
+    }
+
+    let success = false;
+    if (editItem) {
+      success = await updateItem(editItem.id, name, data, favorite);
+    } else {
+      success = await createItem(type, name, data, favorite);
+    }
+
+    setIsLoading(false);
+    if (success) {
+      onClose();
+    } else {
+      // Show the real reason (e.g. integrity check failed, server rejected the data)
+      setError(useVaultStore.getState().error || 'Failed to save vault item. Please check your data.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        className="w-full max-w-lg glass-card !rounded-b-none sm:!rounded-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden"
+      >
+        {/* Header */}
+        <div className="p-5 border-b border-white/5 flex justify-between items-center bg-slate-950/20">
+          <h3 className="text-lg font-bold text-slate-100">
+            {editItem ? `Edit ${editItem.name}` : 'Add Vault Item'}
+          </h3>
+          <button
+            onClick={onClose}
+            className="p-1.5 hover:bg-white/5 rounded-lg text-slate-400 hover:text-slate-200 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {error && (
+            <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm rounded-xl py-3 px-4">
+              {error}
+            </div>
+          )}
+
+          {/* Type Selector (Only for new items) */}
+          {!editItem && (
+            <div className="space-y-2">
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Item Type
+              </label>
+              <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-1 border border-white/5 rounded-xl">
+                {(['LOGIN', 'CARD', 'NOTE'] as VaultItemType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setType(t);
+                      setError(null);
+                    }}
+                    className={`py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${
+                      type === t
+                        ? 'bg-white/[0.08] text-white'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                    }`}
+                  >
+                    {t.toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Common Item Name */}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+              Item Name
+            </label>
+            <input
+              type="text"
+              placeholder={type === 'LOGIN' ? 'e.g. Google Account, GitHub' : type === 'CARD' ? 'e.g. Chase Sapphire' : 'e.g. Server Credentials'}
+              className="glass-input text-sm"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              disabled={isLoading}
+            />
+          </div>
+
+          {/* LOGIN fields */}
+          {type === 'LOGIN' && (
+            <div className="space-y-4">
+              {/* Live 3D padlock: strength glow updates as you type, opens while the password is shown */}
+              <Suspense fallback={<div className="h-[210px]" />}>
+                <Lock3D height={210} title={name} url={url} username={username} password={password} open={showPassword} />
+              </Suspense>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Username or Email
+                </label>
+                <input
+                  type="text"
+                  placeholder="name@example.com"
+                  className="glass-input text-sm"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  disabled={isLoading}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Password
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="••••••••••••"
+                      className="glass-input pr-10 text-sm font-mono tracking-wider"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={isLoading}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-3 text-slate-500 hover:text-slate-300"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGenerator(!showGenerator)}
+                    className={`px-3 border rounded-xl flex items-center justify-center gap-1.5 transition-all text-xs font-semibold ${
+                      showGenerator
+                        ? 'bg-brand-500 border-brand-500 text-white'
+                        : 'border-white/5 bg-slate-900/50 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Generate</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Generator Accordion */}
+              <AnimatePresence>
+                {showGenerator && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden border border-white/5 bg-slate-950/40 rounded-xl p-4"
+                  >
+                    <PasswordGenerator
+                      inlineMode={true}
+                      onUsePassword={(p) => {
+                        setPassword(p);
+                        setShowGenerator(false);
+                        setShowPassword(true);
+                      }}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Website URL
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://example.com"
+                  className="glass-input text-sm"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  disabled={isLoading}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* CARD fields */}
+          {type === 'CARD' && (
+            <div className="space-y-4">
+              {/* Live 3D preview: flips to the back while the CVC field is focused */}
+              <Suspense fallback={<div className="h-[210px]" />}>
+                <Card3D
+                  height={210}
+                  title={name}
+                  cardholder={cardholder}
+                  number={cardNumber}
+                  expiration={expiration}
+                  cvc={cvc}
+                  revealNumber
+                  revealCvc={false}
+                  showBack={cvcFocused}
+                />
+              </Suspense>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Cardholder Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="John Doe"
+                  className="glass-input text-sm"
+                  value={cardholder}
+                  onChange={(e) => setCardholder(e.target.value)}
+                  disabled={isLoading}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Card Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={19}
+                  placeholder="4111 2222 3333 4444"
+                  className="glass-input text-sm font-mono tracking-wider"
+                  value={cardNumber}
+                  onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').replace(/(\d{4})/g, '$1 ').trim())}
+                  disabled={isLoading}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                    Expiration Date
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={5}
+                    placeholder="MM/YY"
+                    className="glass-input text-sm font-mono text-center"
+                    value={expiration}
+                    onChange={(e) => {
+                      let val = e.target.value.replace(/\D/g, '');
+                      if (val.length > 2) {
+                        val = val.substring(0, 2) + '/' + val.substring(2, 4);
+                      }
+                      setExpiration(val);
+                    }}
+                    disabled={isLoading}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                    Security Code (CVC)
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    placeholder="123"
+                    className="glass-input text-sm font-mono text-center"
+                    value={cvc}
+                    onChange={(e) => setCvc(e.target.value.replace(/\D/g, ''))}
+                    onFocus={() => setCvcFocused(true)}
+                    onBlur={() => setCvcFocused(false)}
+                    disabled={isLoading}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Live 3D paper stack for secure notes */}
+          {type === 'NOTE' && (
+            <Suspense fallback={<div className="h-[230px]" />}>
+              <Note3D height={230} title={name} body={notes} />
+            </Suspense>
+          )}
+
+          {/* Notes (Common to all, but displays larger for NOTE type) */}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+              {type === 'NOTE' ? 'Secure Note Text' : 'Notes'}
+            </label>
+            <textarea
+              rows={type === 'NOTE' ? 8 : 3}
+              placeholder={type === 'NOTE' ? 'Type your secure encrypted note here...' : 'Add any extra details...'}
+              className="w-full bg-slate-900/50 border border-white/5 rounded-xl p-3 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/50 transition-all resize-none"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              disabled={isLoading}
+            />
+          </div>
+
+          {/* Favorite Toggle */}
+          <div className="flex items-center justify-between bg-slate-950/40 p-4 border border-white/5 rounded-xl">
+            <div className="space-y-0.5">
+              <span className="text-sm font-semibold text-slate-200">Mark as Favorite</span>
+              <p className="text-[10px] text-slate-500">Pins this item to the favorites filter list.</p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={favorite}
+                onChange={(e) => setFavorite(e.target.checked)}
+                className="sr-only peer"
+                disabled={isLoading}
+              />
+              <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 peer-checked:after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+            </label>
+          </div>
+        </form>
+
+        {/* Footer Actions */}
+        <div className="p-4 border-t border-white/5 flex justify-end gap-3 bg-slate-950/20">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+            className="glass-button-secondary py-2 px-4 text-xs font-semibold"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={isLoading}
+            className="glass-button-primary py-2 px-5 text-xs font-semibold flex items-center gap-1.5"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Encrypting & Saving...</span>
+              </>
+            ) : (
+              <span>Save Item</span>
+            )}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};

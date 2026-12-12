@@ -1,0 +1,26 @@
+{
+  "short_name": "NexLock",
+  "name": "NexLock Zero-Knowledge Password Vault",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#090A09",
+  "theme_color": "#090A09",
+  "display": "standalone",
+  "orientation": "portrait"
+}
