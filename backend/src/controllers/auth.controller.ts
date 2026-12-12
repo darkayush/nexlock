@@ -14,6 +14,7 @@ import {
   uuidSchema,
   encryptedPayloadSchema,
   clientInfo,
+  isExtensionClient,
 } from '../utils/validation.js';
 
 // Sessions end 30 days after login, however often the refresh token is rotated.
@@ -123,19 +124,28 @@ export const authResponse = (user: {
   protectedSVK: user.protectedSVK,
 });
 
+// Web app: tokens go into httpOnly cookies. Extension: they are returned in
+// the response body instead (see isExtensionClient), and no cookie is set.
+const deliverTokens = (req: Request, res: Response, accessToken: string, refreshToken: string) => {
+  if (isExtensionClient(req)) return { accessToken, refreshToken };
+  setCookies(res, accessToken, refreshToken);
+  return {};
+};
+
 const createSessionAndSetCookies = async (req: Request, res: Response, userId: string) => {
   const { userAgent, ip } = clientInfo(req);
   const session = await prisma.session.create({
     data: {
       userId,
-      deviceName: userAgent,
+      // Shown in Settings -> Device sessions, so the extension is recognisable there
+      deviceName: isExtensionClient(req) ? `NexLock extension · ${userAgent}`.slice(0, 512) : userAgent,
       ipAddress: ip,
     },
   });
 
   const { accessToken, refreshToken } = generateTokens(userId, session.id, session.tokenVersion);
-  setCookies(res, accessToken, refreshToken);
-  return session;
+  const tokens = deliverTokens(req, res, accessToken, refreshToken);
+  return { session, tokens };
 };
 
 export const getSalt = async (req: Request, res: Response) => {
@@ -261,10 +271,11 @@ export const login = async (req: Request, res: Response) => {
       }
     }
 
-    const session = await createSessionAndSetCookies(req, res, user.id);
-    await logActivity(user.id, 'LOGIN', `Password login. Session ID: ${session.id}`);
+    const { session, tokens } = await createSessionAndSetCookies(req, res, user.id);
+    const via = isExtensionClient(req) ? ' from the browser extension' : '';
+    await logActivity(user.id, 'LOGIN', `Password login${via}. Session ID: ${session.id}`);
 
-    return res.json(authResponse(user));
+    return res.json({ ...authResponse(user), ...tokens });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -273,7 +284,10 @@ export const login = async (req: Request, res: Response) => {
 
 export const refresh = async (req: Request, res: Response) => {
   try {
-    const refreshTokenVal = req.cookies.refreshToken;
+    // The extension sends its refresh token in the body; the web app uses the cookie
+    const refreshTokenVal = isExtensionClient(req)
+      ? (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined)
+      : req.cookies.refreshToken;
     if (!refreshTokenVal) {
       return res.status(401).json({ error: 'Refresh token required' });
     }
@@ -331,9 +345,9 @@ export const refresh = async (req: Request, res: Response) => {
       session.id,
       decoded.tokenVersion + 1
     );
-    setCookies(res, accessToken, refreshToken);
+    const tokens = deliverTokens(req, res, accessToken, refreshToken);
 
-    return res.json(authResponse(session.user));
+    return res.json({ ...authResponse(session.user), ...tokens });
   } catch (error) {
     console.error('Refresh error:', error);
     res.status(500).json({ error: 'Internal server error' });

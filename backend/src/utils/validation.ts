@@ -45,3 +45,16 @@ export const clientInfo = (req: Request) => ({
   userAgent: (req.headers['user-agent'] || 'Unknown Device').slice(0, 512),
   ip: req.ip || req.socket.remoteAddress || 'Unknown IP',
 });
+
+// Requests from the NexLock browser extension. They carry their own session:
+// tokens travel in the response body and come back as `Authorization: Bearer`,
+// never as cookies, so the extension and the web app never share (and rotate)
+// the same refresh token.
+//
+// The custom header is also the CSRF defence for these requests: a web page
+// cannot send it cross-origin, because the CORS preflight only allows
+// FRONTEND_URL. The Origin check makes sure it came from an extension page.
+export const EXTENSION_CLIENT_HEADER = 'x-nexlock-client';
+export const isExtensionClient = (req: Request) =>
+  req.headers[EXTENSION_CLIENT_HEADER] === 'extension' &&
+  /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/i.test(String(req.headers.origin || ''));

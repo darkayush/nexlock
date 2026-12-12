@@ -21,7 +21,10 @@ declare global {
 
 export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const accessToken = req.cookies.accessToken;
+    // Web app: httpOnly cookie. Browser extension: Authorization header (a
+    // browser never attaches this header by itself, so it cannot be used for CSRF).
+    const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization || '')?.[1];
+    const accessToken = req.cookies.accessToken || bearer;
 
     if (!accessToken) {
       return res.status(401).json({ error: 'Authentication required' });

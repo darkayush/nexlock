@@ -12,6 +12,7 @@ import vaultRoutes from './routes/vault.routes.js';
 import enterpriseRoutes from './routes/enterprise.routes.js';
 import integrityRoutes from './integrity/integrity.routes.js';
 import { startAnchorScheduler } from './integrity/anchor.service.js';
+import { isExtensionClient } from './utils/validation.js';
 
 const app = express();
 const PORT = config.port;
@@ -62,7 +63,7 @@ app.use(
     origin: FRONTEND_URL,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-NexLock-Client'],
   })
 );
 
@@ -78,7 +79,9 @@ app.use((req, res, next) => {
   const method = req.method;
   const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
 
-  if (!safeMethods.includes(method)) {
+  // The browser extension authenticates with its own header and bearer token,
+  // not cookies (see isExtensionClient), so the web-app Origin rule does not apply
+  if (!safeMethods.includes(method) && !isExtensionClient(req)) {
     const origin = req.headers.origin || req.headers.referer;
     if (!origin) {
       return res.status(403).json({ error: 'CSRF Protection: Missing Origin/Referer header' });
