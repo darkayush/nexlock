@@ -43,6 +43,7 @@ COPY --from=backend /app/backend/dist ./dist
 COPY --from=backend /app/backend/prisma ./prisma
 COPY --from=backend /app/backend/package.json ./
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
+COPY backend/scripts/start.sh ./start.sh
 USER node
-# Apply any new database migrations, then start. Railway sets PORT.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
+# Check settings, apply any new database migrations, then start. Railway sets PORT.
+CMD ["sh", "./start.sh"]
