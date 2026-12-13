@@ -898,6 +898,46 @@ Everything was tested again from scratch on a throwaway database, which was dele
 
 Measured with software rendering, which behaves like a weak graphics chip: desktop went from about 11–19 to 60 frames per second; on a phone the first paint went from about 3.2 s to 1.2 s (4× slower CPU, fast 4G). With a fast graphics chip, the phone's first paint went from 560 ms to 372 ms.
 
+#### How to bring back the 3D drawers
+
+Before this change, open drawers stuck out of the wall in 3D. To bring that back, edit `frontend/src/components/landing/VaultCorridor.tsx`. The steps below turn it on for **computers only**, so phones stay smooth and don't flicker (see "No more flicker on phones" above).
+
+1. **Give `Drawer` a `pop` prop and push open drawers out.** Add `pop` to the props, then add the two lines marked `// new` to its `style`:
+
+   ```tsx
+   const Drawer: React.FC<{ w: number; h: number; open: number; fog: number; papers: boolean; seed: number; pop: boolean }> = ({
+     w, h, open, fog, papers, seed, pop,
+   }) => (
+     <div
+       className="relative rounded-[3px]"
+       style={{
+         width: w,
+         height: h,
+         transform: open && pop ? `translateZ(${open}px)` : undefined, // new
+         transformStyle: pop ? 'preserve-3d' : undefined,             // new
+         background: open
+   ```
+
+2. **Let the walls hold 3D children.** In `Wall`, add `pop` to its props too. Then:
+   - In the wall's outer `<div>` style, under the `rotateY(...)` line, add `transformStyle: pop ? 'preserve-3d' : undefined,`.
+   - In each column's `<div>` style, under `width: layout.cellW,`, add `transformStyle: pop ? 'preserve-3d' : undefined,`.
+   - Pass it down: `<Drawer ... seed={d.seed} pop={pop} />`.
+
+3. **Turn it on for computers only.** Where the walls are drawn in `VaultCorridor`:
+
+   ```tsx
+   <Wall side="left" layout={layout} seed={compact ? 5 : 21} sparse={compact} pop={!compact} />
+   <Wall side="right" layout={layout} seed={compact ? 8 : 77} sparse={compact} pop={!compact} />
+   ```
+
+   Use `pop={true}` instead to also turn it on for phones (not recommended: this is what caused the flicker).
+
+4. **Optional, the rest of the original look:**
+   - In `DESKTOP` (near the top), set `cols: 10` and `papers: 9`.
+   - In `FloatingPaper`, add ``filter: blur && !light ? `blur(${blur}px)` : undefined,`` back to the sheet's style, and set its `opacity` back to `blur ? 0.7 : 0.85`.
+
+5. **Check it.** Run `npx tsc -b` and `npm run dev` in `frontend/`, open the landing page, and look at the drawers on both walls. The pop-out effect costs speed: on computers with weaker graphics the page drops from about 60 to 10–20 frames per second, and it takes longer to open.
+
 **Dependencies:** `npm audit fix` (no breaking upgrades) patched known issues in Express/`qs`, Axios, `follow-redirects` and `form-data`. `react-router-dom` was never used, so it was removed.
 
 **Still open (see section 8):**
