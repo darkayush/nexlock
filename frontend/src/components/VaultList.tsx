@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem, VaultItemType } from '../store/vault.store.js';
-import { Search, Plus, Globe, CreditCard, FileText, Star, ShieldAlert } from 'lucide-react';
+import { Search, Plus, Globe, CreditCard, FileText, Star, ShieldAlert, Paperclip } from 'lucide-react';
+import { formatBytes } from '../utils/fileCrypto.js';
 
 interface VaultListProps {
   activeTab: string;
@@ -36,7 +37,8 @@ export const VaultList: React.FC<VaultListProps> = ({
     const usernameMatch = item.data.username?.toLowerCase().includes(term) || false;
     const urlMatch = item.data.url?.toLowerCase().includes(term) || false;
     const noteMatch = item.data.notes?.toLowerCase().includes(term) || false;
-    return nameMatch || usernameMatch || urlMatch || noteMatch;
+    const fileMatch = item.data.fileName?.toLowerCase().includes(term) || false;
+    return nameMatch || usernameMatch || urlMatch || noteMatch || fileMatch;
   });
 
   const getTabTitle = () => {
@@ -45,6 +47,7 @@ export const VaultList: React.FC<VaultListProps> = ({
       case 'login': return 'Logins';
       case 'card': return 'Cards';
       case 'note': return 'Secure Notes';
+      case 'file': return 'Files';
       case 'favorites': return 'Favorites';
       case 'trash': return 'Trash';
       default: return 'Vault';
@@ -56,6 +59,7 @@ export const VaultList: React.FC<VaultListProps> = ({
       case 'LOGIN': return <Globe className="w-4 h-4 text-brand-400" />;
       case 'CARD': return <CreditCard className="w-4 h-4 text-slate-300" />;
       case 'NOTE': return <FileText className="w-4 h-4 text-emerald-400" />;
+      case 'FILE': return <Paperclip className="w-4 h-4 text-sky-400" />;
     }
   };
 
@@ -75,27 +79,34 @@ export const VaultList: React.FC<VaultListProps> = ({
         </div>
 
         {activeTab !== 'trash' && (
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             <button
               onClick={() => onAddItem('LOGIN')}
-              className="flex-1 py-2 md:py-1.5 px-3 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
+              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Login</span>
             </button>
             <button
               onClick={() => onAddItem('CARD')}
-              className="flex-1 py-2 md:py-1.5 px-3 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
+              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Card</span>
             </button>
             <button
               onClick={() => onAddItem('NOTE')}
-              className="flex-1 py-2 md:py-1.5 px-3 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
+              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Note</span>
+            </button>
+            <button
+              onClick={() => onAddItem('FILE')}
+              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>File</span>
             </button>
           </div>
         )}
@@ -149,6 +160,7 @@ export const VaultList: React.FC<VaultListProps> = ({
                   <span className="text-xs text-slate-500 truncate block mt-0.5">
                     {item.type === 'LOGIN' && (item.data.username || 'No username')}
                     {item.type === 'CARD' && (item.data.number ? `•••• ${item.data.number.slice(-4)}` : 'No card number')}
+                    {item.type === 'FILE' && [item.data.fileName, item.data.size !== undefined ? formatBytes(item.data.size) : ''].filter(Boolean).join(' · ')}
                     {item.type === 'NOTE' && (item.data.notes ? item.data.notes.slice(0, 30) + (item.data.notes.length > 30 ? '...' : '') : 'Empty note')}
                   </span>
                 </div>

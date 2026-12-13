@@ -13,7 +13,7 @@ import {
   raiseSeqFloor,
 } from '../utils/integrity.js';
 
-export type VaultItemType = 'LOGIN' | 'NOTE' | 'CARD';
+export type VaultItemType = 'LOGIN' | 'NOTE' | 'CARD' | 'FILE';
 
 export interface DecryptedItem {
   id: string;
@@ -43,7 +43,8 @@ interface VaultState {
 
   fetchItems: () => Promise<void>;
   fetchTrash: () => Promise<void>;
-  createItem: (type: VaultItemType, name: string, data: any, favorite?: boolean) => Promise<boolean>;
+  // `data` may be a function of the new item's ID, for fields bound to it (phone-approval seals)
+  createItem: (type: VaultItemType, name: string, data: any | ((id: string) => Promise<any>), favorite?: boolean) => Promise<boolean>;
   updateItem: (itemId: string, name: string, data: any, favorite?: boolean) => Promise<boolean>;
   toggleFavorite: (itemId: string) => Promise<void>;
   moveToTrash: (itemId: string) => Promise<void>;
@@ -337,7 +338,8 @@ export const useVaultStore = create<VaultState>((set, get) => {
         const { svk } = keys();
         // 1. Choose the ID client-side so the ciphertext can be bound to it
         const id = window.crypto.randomUUID();
-        const encrypted = await encryptItem(svk, id, type, name, data);
+        const itemData = typeof data === 'function' ? await data(id) : data;
+        const encrypted = await encryptItem(svk, id, type, name, itemData);
         const record: ItemRecord = { id, type, ...encrypted, favorite, isTrash: false };
 
         // 2. Send it with the commitment to the new vault state

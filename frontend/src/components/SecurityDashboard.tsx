@@ -4,11 +4,13 @@ import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem } from '../store/vault.store.js';
 import { ShieldCheck, Key, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { IntegrityPanel } from './IntegrityPanel.js';
+import { isProtectedLogin } from '../store/approval.store.js';
 
 export const SecurityDashboard: React.FC = () => {
   const { items } = useVaultStore();
 
-  const loginItems = items.filter(item => item.type === 'LOGIN');
+  // Phone-protected passwords are sealed, so this device cannot audit them
+  const loginItems = items.filter(item => item.type === 'LOGIN' && !isProtectedLogin(item));
   const totalLogins = loginItems.length;
 
   // 1. Audit Weak Passwords

@@ -12,6 +12,8 @@ import type { SidebarTab } from './components/Sidebar.js';
 import { VaultList } from './components/VaultList.js';
 import { DetailView } from './components/DetailView.js';
 import { ItemModal } from './components/ItemModal.js';
+import { ApprovalWatcher, ApprovalAskDialog } from './components/PhoneApproval.js';
+import { useApprovalStore } from './store/approval.store.js';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.js';
 import { Loader2, Menu, Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -34,6 +36,7 @@ const TAB_TITLES: Record<SidebarTab, string> = {
   login: 'Logins',
   card: 'Cards',
   note: 'Secure Notes',
+  file: 'Files',
   favorites: 'Favorites',
   trash: 'Trash',
   security: 'Security Auditor',
@@ -107,6 +110,7 @@ function App() {
     if (isAuthenticated && !isLocked) {
       fetchItems();
       fetchTrash();
+      useApprovalStore.getState().load().catch(() => undefined);
       // Setup activity listeners for auto-lock
       resetLockTimer();
       window.addEventListener('mousemove', resetLockTimer);
@@ -115,6 +119,7 @@ function App() {
       window.addEventListener('scroll', resetLockTimer);
     } else {
       clearVault();
+      useApprovalStore.getState().reset();
       setSelectedItem(null);
       clearLockTimer();
       window.removeEventListener('mousemove', resetLockTimer);
@@ -227,7 +232,7 @@ function App() {
           <h1 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-slate-100">{TAB_TITLES[activeTab]}</h1>
           {!isToolTab && activeTab !== 'trash' && (
             <button
-              onClick={() => handleAddItem(activeTab === 'card' ? 'CARD' : activeTab === 'note' ? 'NOTE' : 'LOGIN')}
+              onClick={() => handleAddItem(activeTab === 'card' ? 'CARD' : activeTab === 'note' ? 'NOTE' : activeTab === 'file' ? 'FILE' : 'LOGIN')}
               className="p-2.5 rounded-lg text-brand-400 hover:bg-brand-400/10"
               aria-label="Add item"
             >
@@ -277,6 +282,9 @@ function App() {
       </div>
 
       {/* Edit/Add Overlay Modal */}
+      <ApprovalWatcher />
+      <ApprovalAskDialog />
+
       <AnimatePresence>
         {isModalOpen && (
           <ItemModal

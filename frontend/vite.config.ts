@@ -9,7 +9,7 @@ const buildCsp = (connectOrigins: string, { meta }: { meta: boolean }) =>
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self' ${connectOrigins}`,
     "worker-src 'self'",

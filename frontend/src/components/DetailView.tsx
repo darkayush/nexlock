@@ -2,6 +2,8 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { copySecret } from '../utils/clipboard.js';
 import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem } from '../store/vault.store.js';
+import { useApprovalStore, isProtectedLogin } from '../store/approval.store.js';
+import { FileDetails } from './FileDetails.js';
 import {
   Star,
   Copy,
@@ -19,6 +21,9 @@ import {
   FileText,
   Clock,
   ArrowLeft,
+  Smartphone,
+  Loader2,
+  Paperclip,
 } from 'lucide-react';
 
 // three.js is loaded only when an item is opened
@@ -41,13 +46,62 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  // Phone-protected logins: the password is only here after the phone approves
+  const isProtected = isProtectedLogin(item);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+
   // Reset show states when item changes
   useEffect(() => {
     setShowPassword(false);
     setShowCardNumber(false);
     setShowCvc(false);
     setCopiedField(null);
+    setRevealed(null);
+    setRevealError(null);
+    setRevealing(false);
   }, [item]);
+
+  // An approved password is forgotten again after a minute
+  useEffect(() => {
+    if (revealed === null) return;
+    const timer = setTimeout(() => {
+      setRevealed(null);
+      setShowPassword(false);
+    }, 60_000);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+
+  const getPassword = async (): Promise<string | null> => {
+    if (!item) return null;
+    if (!isProtected) return item.data.password || '';
+    if (revealed !== null) return revealed;
+    setRevealing(true);
+    setRevealError(null);
+    try {
+      const password = await useApprovalStore.getState().reveal(item);
+      setRevealed(password);
+      return password;
+    } catch (err: any) {
+      setRevealError(err?.message || 'Your phone did not approve.');
+      return null;
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const togglePassword = async () => {
+    if (showPassword) return setShowPassword(false);
+    if ((await getPassword()) !== null) setShowPassword(true);
+  };
+
+  const copyPassword = async () => {
+    const password = await getPassword();
+    if (password) handleCopy(password, 'password');
+  };
+
+  const shownPassword = isProtected ? revealed ?? '' : item?.data.password || '';
 
   if (!item) {
     return (
@@ -93,6 +147,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
             {item.type === 'LOGIN' && <Globe className="w-6 h-6 text-brand-400" />}
             {item.type === 'CARD' && <CreditCard className="w-6 h-6 text-slate-300" />}
             {item.type === 'NOTE' && <FileText className="w-6 h-6 text-emerald-400" />}
+            {item.type === 'FILE' && <Paperclip className="w-6 h-6 text-sky-400" />}
           </div>
           <div className="min-w-0">
             <h2 className="text-lg md:text-xl font-bold text-slate-100 truncate">{item.name}</h2>
@@ -174,7 +229,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
                 title={item.name}
                 url={item.data.url || ''}
                 username={item.data.username || ''}
-                password={item.data.password || ''}
+                password={shownPassword}
                 open={showPassword}
               />
             </Suspense>
@@ -202,31 +257,41 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
               </div>
 
               <div className="border-t border-white/5 pt-4">
-                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                <label className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                   Password
+                  {isProtected && (
+                    <span className="inline-flex items-center gap-1 normal-case tracking-normal font-semibold text-brand-400">
+                      <Smartphone className="w-3 h-3" /> Needs phone approval
+                    </span>
+                  )}
                 </label>
                 <div className="flex gap-2 items-center">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     readOnly
-                    value={item.data.password || ''}
+                    value={isProtected && revealed === null ? 'protected-password' : shownPassword}
                     className="w-full bg-slate-900/30 border border-transparent rounded-lg px-3 py-2 text-slate-200 text-sm font-mono tracking-wider focus:outline-none"
                   />
                   <button
-                    onClick={() => setShowPassword(!showPassword)}
+                    onClick={togglePassword}
+                    disabled={revealing}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     className="p-2 hover:bg-white/5 rounded-lg text-slate-400 hover:text-slate-200 transition-colors"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {revealing ? <Loader2 className="w-4 h-4 animate-spin" /> : showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
-                  {item.data.password && (
+                  {(isProtected || item.data.password) && (
                     <button
-                      onClick={() => handleCopy(item.data.password, 'password')}
+                      onClick={copyPassword}
+                      disabled={revealing}
+                      aria-label="Copy password"
                       className="p-2 hover:bg-white/5 rounded-lg text-slate-400 hover:text-slate-200 transition-colors"
                     >
                       {copiedField === 'password' ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                     </button>
                   )}
                 </div>
+                {revealError && <p className="mt-2 text-xs text-rose-400">{revealError}</p>}
               </div>
             </div>
 
@@ -376,6 +441,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
             </div>
           </div>
         )}
+
+        {item.type === 'FILE' && <FileDetails item={item} />}
 
         {/* Notes (For logins/cards or standalone Secure Notes) */}
         {/* 3D paper stack for secure notes */}

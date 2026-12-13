@@ -2,7 +2,10 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem, VaultItemType } from '../store/vault.store.js';
 import { PasswordGenerator } from './PasswordGenerator.js';
-import { X, Eye, EyeOff, Sparkles, Loader2 } from 'lucide-react';
+import { useApprovalStore, isProtectedLogin } from '../store/approval.store.js';
+import { X, Eye, EyeOff, Sparkles, Loader2, Smartphone, Upload, Paperclip } from 'lucide-react';
+import { uploadFile, getFilesInfo, type FilesInfo } from '../utils/fileTransfer.js';
+import { formatBytes } from '../utils/fileCrypto.js';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // three.js is loaded only when a 3D preview is actually shown
@@ -24,6 +27,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   defaultType = 'LOGIN',
 }) => {
   const { createItem, updateItem } = useVaultStore();
+  const approverDevice = useApprovalStore(state => state.device);
 
   const [type, setType] = useState<VaultItemType>(defaultType);
   const [name, setName] = useState('');
@@ -37,6 +41,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [url, setUrl] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showGenerator, setShowGenerator] = useState(false);
+  // Phone approval: the password is sealed so only the approver device can open it
+  const [protect, setProtect] = useState(false);
+  const wasProtected = isProtectedLogin(editItem);
 
   // Card Specific
   const [cardholder, setCardholder] = useState('');
@@ -45,8 +52,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [cvc, setCvc] = useState('');
   const [cvcFocused, setCvcFocused] = useState(false);
 
+  // File Specific (the file is encrypted in the browser before upload)
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [filesInfo, setFilesInfo] = useState<FilesInfo | null>(null);
+
   // Common Notes
   const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (isOpen && type === 'FILE' && !filesInfo) getFilesInfo().then(setFilesInfo).catch(() => undefined);
+  }, [isOpen, type, filesInfo]);
 
   useEffect(() => {
     if (isOpen) {
@@ -60,6 +76,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           setUsername(editItem.data.username || '');
           setPassword(editItem.data.password || '');
           setUrl(editItem.data.url || '');
+          setProtect(isProtectedLogin(editItem));
         } else if (editItem.type === 'CARD') {
           setCardholder(editItem.data.cardholder || '');
           setCardNumber(editItem.data.number || '');
@@ -75,6 +92,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         setUsername('');
         setPassword('');
         setUrl('');
+        setProtect(false);
         setCardholder('');
         setCardNumber('');
         setExpiration('');
@@ -83,8 +101,20 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setError(null);
       setShowPassword(false);
       setShowGenerator(false);
+      setFile(null);
+      setProgress(null);
     }
   }, [isOpen, editItem, defaultType]);
+
+  const pickFile = (picked: File | null) => {
+    setError(null);
+    if (picked && filesInfo && picked.size > filesInfo.maxBytes) {
+      setError(`This file is ${formatBytes(picked.size)}. The limit is ${formatBytes(filesInfo.maxBytes)}.`);
+      return;
+    }
+    setFile(picked);
+    if (picked && !name.trim()) setName(picked.name.replace(/\.[^.]+$/, '') || picked.name);
+  };
 
   if (!isOpen) return null;
 
@@ -99,18 +129,69 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     setError(null);
 
     let data: any = { notes };
+    // Built per item ID, because a sealed password is bound to the item it belongs to
+    let buildData: ((id: string) => Promise<any>) | null = null;
     if (type === 'LOGIN') {
-      data = { ...data, username, password, url };
+      if (protect) {
+        if (!password && !wasProtected) {
+          setError('Enter a password to protect with your phone.');
+          setIsLoading(false);
+          return;
+        }
+        const keepSealed = !password && wasProtected;
+        buildData = async id => ({
+          ...data,
+          username,
+          url,
+          password: '',
+          protected: keepSealed ? editItem!.data.protected : await useApprovalStore.getState().seal(password, id),
+        });
+      } else {
+        let plain = password;
+        if (!plain && wasProtected) {
+          // Turning protection off needs the real password back, from the phone
+          try {
+            plain = await useApprovalStore.getState().reveal(editItem!);
+          } catch (err: any) {
+            setError(err?.message || 'Your phone did not approve.');
+            setIsLoading(false);
+            return;
+          }
+        }
+        data = { ...data, username, password: plain, url };
+      }
     } else if (type === 'CARD') {
       data = { ...data, cardholder, number: cardNumber, expiration, cvc };
+    } else if (type === 'FILE') {
+      if (editItem) {
+        // The file itself can't be swapped; only its name and notes change
+        data = { ...editItem.data, notes };
+      } else {
+        if (!file) {
+          setError('Choose a file to upload.');
+          setIsLoading(false);
+          return;
+        }
+        const chosen = file;
+        setProgress(0);
+        buildData = async id => ({ ...(await uploadFile(id, chosen, setProgress)), notes });
+      }
     }
 
     let success = false;
-    if (editItem) {
-      success = await updateItem(editItem.id, name, data, favorite);
-    } else {
-      success = await createItem(type, name, data, favorite);
+    try {
+      if (editItem) {
+        success = await updateItem(editItem.id, name, buildData ? await buildData(editItem.id) : data, favorite);
+      } else {
+        success = await createItem(type, name, buildData ?? data, favorite);
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.error || err?.message || 'Failed to save the item.');
+      setIsLoading(false);
+      setProgress(null);
+      return;
     }
+    setProgress(null);
 
     setIsLoading(false);
     if (success) {
@@ -156,8 +237,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                 Item Type
               </label>
-              <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-1 border border-white/5 rounded-xl">
-                {(['LOGIN', 'CARD', 'NOTE'] as VaultItemType[]).map((t) => (
+              <div className="grid grid-cols-4 gap-2 bg-slate-950/60 p-1 border border-white/5 rounded-xl">
+                {(['LOGIN', 'CARD', 'NOTE', 'FILE'] as VaultItemType[]).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -185,7 +266,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             </label>
             <input
               type="text"
-              placeholder={type === 'LOGIN' ? 'e.g. Google Account, GitHub' : type === 'CARD' ? 'e.g. Chase Sapphire' : 'e.g. Server Credentials'}
+              placeholder={type === 'LOGIN' ? 'e.g. Google Account, GitHub' : type === 'CARD' ? 'e.g. Chase Sapphire' : type === 'FILE' ? 'e.g. Passport scan' : 'e.g. Server Credentials'}
               className="glass-input text-sm"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -223,7 +304,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   <div className="relative flex-1">
                     <input
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••••••"
+                      placeholder={wasProtected ? 'Protected by your phone. Leave blank to keep it.' : '••••••••••••'}
                       className="glass-input pr-10 text-sm font-mono tracking-wider"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -272,6 +353,25 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {(approverDevice || wasProtected) && (
+                <label className="flex items-start gap-3 bg-slate-950/40 border border-white/5 rounded-xl p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-brand-500"
+                    checked={protect}
+                    onChange={e => setProtect(e.target.checked)}
+                    disabled={isLoading || (!approverDevice && !protect)}
+                  />
+                  <span className="text-xs text-slate-400 leading-relaxed">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-200">
+                      <Smartphone className="w-4 h-4 text-brand-400" /> Require phone approval
+                    </span>
+                    The password can only be shown, copied or filled after you approve it on
+                    {approverDevice ? ` ${approverDevice.name}` : ' your phone'}.
+                  </span>
+                </label>
+              )}
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -377,6 +477,54 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             </div>
           )}
 
+          {/* FILE: encrypted in this browser, then uploaded */}
+          {type === 'FILE' && (
+            <div className="space-y-2">
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">File</label>
+              {editItem ? (
+                <div className="flex items-center gap-3 bg-slate-950/40 border border-white/5 rounded-xl p-3 text-sm">
+                  <Paperclip className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="truncate text-slate-200">{editItem.data.fileName}</span>
+                  <span className="ml-auto text-xs text-slate-500 shrink-0">{formatBytes(editItem.data.size || 0)}</span>
+                </div>
+              ) : (
+                <label
+                  className="flex flex-col items-center justify-center gap-2 border border-dashed border-white/15 hover:border-brand-500/50 rounded-xl p-6 cursor-pointer text-center transition-colors"
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={e => {
+                    e.preventDefault();
+                    pickFile(e.dataTransfer.files?.[0] ?? null);
+                  }}
+                >
+                  <Upload className="w-6 h-6 text-slate-400" />
+                  {file ? (
+                    <span className="text-sm text-slate-200 break-all">
+                      {file.name} <span className="text-slate-500">({formatBytes(file.size)})</span>
+                    </span>
+                  ) : (
+                    <span className="text-sm text-slate-400">Choose a file or drop it here</span>
+                  )}
+                  <span className="text-[11px] text-slate-500">
+                    Encrypted on this device before upload
+                    {filesInfo ? ` · up to ${formatBytes(filesInfo.maxBytes)} · ${formatBytes(Math.max(0, filesInfo.quotaBytes - filesInfo.usedBytes))} free` : ''}
+                  </span>
+                  <input
+                    type="file"
+                    className="sr-only"
+                    data-testid="file-input"
+                    onChange={e => pickFile(e.target.files?.[0] ?? null)}
+                    disabled={isLoading}
+                  />
+                </label>
+              )}
+              {progress !== null && (
+                <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden" aria-label="Upload progress">
+                  <div className="h-full bg-brand-500 transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Live 3D paper stack for secure notes */}
           {type === 'NOTE' && (
             <Suspense fallback={<div className="h-[230px]" />}>
@@ -436,7 +584,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Encrypting & Saving...</span>
+                <span>
+                  {progress !== null ? `Uploading ${Math.round(progress * 100)}%...` : 'Encrypting & Saving...'}
+                </span>
               </>
             ) : (
               <span>Save Item</span>

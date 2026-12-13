@@ -140,6 +140,31 @@ VITE_ANCHOR_EXPLORER_TX_URL=https://sepolia.etherscan.io/tx/
 
 ---
 
+## Optional: where encrypted files are stored
+
+NexLock's **Files** section (README section 4.8) works without any setup. Files are encrypted in the browser, and by default the encrypted bytes are kept in the Postgres database. On the free plan the database volume is only 0.5 GB, so each account gets 200 MB and each file can be up to 25 MB. You can change these limits with two variables:
+
+```
+FILES_MAX_MB=25
+FILES_QUOTA_MB=200
+```
+
+**For more space, use a storage bucket** (AWS S3, Cloudflare R2, or any S3-compatible store). The browser then uploads and downloads directly from the bucket, and the files never pass through the server. The bucket still only ever sees encrypted bytes. Add these variables to the **nexlock** service:
+
+```
+S3_BUCKET=<bucket name>
+S3_REGION=<region, e.g. eu-north-1 (R2: auto)>
+S3_ACCESS_KEY_ID=<access key>
+S3_SECRET_ACCESS_KEY=<secret key>
+S3_ENDPOINT=<only for R2/MinIO/others, e.g. https://<account-id>.r2.cloudflarestorage.com>
+```
+
+- **Give the key access to this one bucket only:** read, write and delete objects. Never use your AWS root key.
+- **Set CORS on the bucket** so the website may use it. Allow methods `GET` and `PUT`, allowed headers `*`, and your site's address (the same value as `FRONTEND_URL`) as the only allowed origin.
+- **Switching later:** files uploaded before the switch stay in the database and keep working. Only new files go to the bucket.
+
+---
+
 ## If something goes wrong
 
 | What you see | What to do |
@@ -148,6 +173,8 @@ VITE_ANCHOR_EXPLORER_TX_URL=https://sepolia.etherscan.io/tx/
 | The site loads, but logging in does nothing or says "CSRF Protection: Origin mismatch" | `FRONTEND_URL` doesn't match the address in the browser exactly. It must start with `https://` and have no `/` at the end. Fix it, then the service redeploys by itself. |
 | `Can't reach database server` in the logs | Check `DATABASE_URL` is exactly `${{Postgres.DATABASE_URL}}` and the Postgres service is running. |
 | Logs say `Error: P3009 ... migration ... failed` | An earlier deploy left a failed migration in the online database. If the database holds nothing you need (a new deploy), delete the **Postgres** service, add a new one named `Postgres`, re-link `DATABASE_URL` and deploy again. |
+| Uploading a file fails with "Network Error" (bucket storage) | The bucket's CORS doesn't allow your site. Add your site's address with methods `GET` and `PUT` (see "Optional: where encrypted files are stored"). |
+| Deploy fails with `Set all of S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY` | Set all three bucket variables, or remove all three to store files in the database. |
 | The first visit takes a few seconds | The free plan put the server to sleep. That's normal. |
 | The site stopped working late in the month | The $5 monthly credit ran out. It comes back next month, or upgrade to Hobby. |
 | Passkeys / Touch ID stopped working after changing the address | Passkeys are tied to the address they were made on. Register them again on the new address. |

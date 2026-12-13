@@ -17,6 +17,7 @@ import {
   Activity,
   Building,
   X,
+  Paperclip,
 } from 'lucide-react';
 
 export type SidebarTab =
@@ -24,6 +25,7 @@ export type SidebarTab =
   | 'login'
   | 'note'
   | 'card'
+  | 'file'
   | 'favorites'
   | 'trash'
   | 'security'
@@ -50,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLoc
     { id: 'login' as SidebarTab, label: 'Logins', icon: KeyRound },
     { id: 'card' as SidebarTab, label: 'Cards', icon: CreditCard },
     { id: 'note' as SidebarTab, label: 'Secure Notes', icon: FileText },
+    { id: 'file' as SidebarTab, label: 'Files', icon: Paperclip },
   ];
 
   const secondaryItems = [

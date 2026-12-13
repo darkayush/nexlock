@@ -1,6 +1,6 @@
 # NexLock
 
-NexLock is a **zero-knowledge password manager**. You save your passwords, cards and notes in it, and they are locked (encrypted) **inside your browser** before they are sent anywhere. The server only ever stores scrambled data it cannot read.
+NexLock is a **zero-knowledge password manager**. You save your passwords, cards, notes and files in it, and they are locked (encrypted) **inside your browser** before they are sent anywhere. The server only ever stores scrambled data it cannot read.
 
 NexLock also does something most password managers do not: it can **prove** that nobody has secretly changed, deleted or rolled back your vault. It does this by publishing a small fingerprint of every vault to the **Ethereum blockchain**, where nobody, not even the NexLock server, can rewrite it.
 
@@ -87,7 +87,9 @@ If anything doesn't match, NexLock shows a warning in **Security → Integrity**
 - **Clipboard clearing**: copied passwords are wiped from the clipboard after 30 seconds.
 - **Rate limits** on login and sensitive actions, to slow down brute-force attacks.
 - **Team sharing and emergency access** use **RSA-OAEP 3072-bit** keys, so keys are exchanged end-to-end and the server only passes along locked boxes.
-- **Phishing-aware browser extension**: it only fills a password if the website's address really matches the saved one (HTTPS only, exact domain or real subdomain).
+- **Phishing-aware browser extension**: it logs in to your vault, decrypts it inside the browser with the same zero-knowledge crypto as the website, and fills a password only if the page's address really matches the saved one (HTTPS only, exact domain or real subdomain). It checks the vault's integrity too, and locks itself after 15 minutes.
+- **Encrypted files** (the NexVault feature): upload documents and photos to your vault. Each file is encrypted in your browser with its own key before upload, and its fingerprint is part of your vault's fingerprint, so a changed or swapped file is caught. See section 4.8.
+- **Phone approval** for your most important logins: their passwords are locked with a key that only your phone holds. Your laptop, the extension and the server can't open them until you tap **Approve** on the phone, so even someone who knows your master password can't get them. See section 4.7.
 
 ---
 
@@ -150,10 +152,10 @@ NexLock/
 
 | Folder | What it does | Main files |
 |---|---|---|
-| `backend/` | Stores the encrypted vault, handles login, 2FA, passkeys, sharing, emergency access, the activity log, and writes fingerprints to the blockchain. | `src/server.ts`, `src/config.ts`, `src/controllers/`, `src/integrity/`, `prisma/schema.prisma` |
-| `frontend/` | Everything you see. Does **all** the encryption and decryption, and checks the blockchain proofs. | `src/utils/crypto.ts`, `src/utils/integrity.ts`, `src/store/`, `src/components/` |
+| `backend/` | Stores the encrypted vault and encrypted files, handles login, 2FA, passkeys, sharing, emergency access, the activity log, and writes fingerprints to the blockchain. | `src/server.ts`, `src/config.ts`, `src/controllers/`, `src/integrity/`, `prisma/schema.prisma` |
+| `frontend/` | Everything you see. Does **all** the encryption and decryption, and checks the blockchain proofs. | `src/utils/crypto.ts`, `src/utils/integrity.ts`, `src/utils/approvalCrypto.ts`, `src/store/`, `src/components/` |
 | `blockchain/` | The `NexLockAnchor` contract: an append-only list of global fingerprints, one per "epoch". | `contracts/NexLockAnchor.sol`, `scripts/deploy.js` |
-| `extension/` | Fills your saved logins into websites, only when the site address truly matches. | `manifest.json`, `popup.js`, `content.js`, `origin.js` |
+| `extension/` | Logs in to your vault, decrypts it inside the browser, and fills a login only on the site it was saved for. Reuses the web app's crypto code. | `src/popup.ts`, `src/lib/vault.ts`, `src/lib/approval.ts`, `src/lib/origin.ts`, `src/content.ts`, `src/static/manifest.json`, `build.mjs` |
 
 ---
 
@@ -277,10 +279,35 @@ To use the public **Sepolia** test network instead, fill in `blockchain/.env` (s
 
 ### 4.5 (Optional) Install the browser extension
 
-1. Open Chrome and go to `chrome://extensions`.
+**Build it once.** The extension is written in TypeScript and shares the web app's crypto code, so it needs a quick build:
+
+```bash
+cd extension
+npm install
+npm run build        # creates extension/dist/
+```
+
+The frontend's packages must be installed too (`npm install` in `frontend/`), because the build takes the crypto code from there.
+
+**Load it in Chrome:**
+1. Go to `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `extension/` folder.
-4. Log in to the web app, then use the NexLock icon in the toolbar on a login page.
+3. Click **Load unpacked** and choose the **`extension/dist`** folder. Not `extension/` itself.
+4. Pin it: click the puzzle icon in the toolbar, then the pin next to NexLock.
+
+**First use:**
+1. Click the NexLock icon (or press **Alt+Shift+L**).
+2. Enter your NexLock site's address, for example `https://nexlock-production.up.railway.app`, or `http://localhost:5001` when running locally. Chrome asks to let NexLock talk to that one site: click **Allow**.
+3. Log in with your email and master password, plus your 2FA code if you turned 2FA on.
+
+**Everyday use:**
+- **Filling:** on a login page, click the icon. Logins for that site are listed first under **On this site**; press **Fill**, or just **Enter**. Logins for other sites show no Fill button.
+- **Copying:** the two small buttons copy the username or the password. A copied password is wiped from the clipboard after 30 seconds.
+- **Locking:** the vault locks by itself after 15 minutes without use (you can change this at the bottom), when your screen locks, or when the browser closes. Unlocking only needs your master password.
+- **Phone approval:** logins marked **Phone approval** ask your phone first. The popup shows a 6-digit code; approve on the phone when it shows the same code (section 4.7).
+- **Integrity:** the green **VERIFIED** badge means the vault the server sent matches your own signed fingerprint, the same check the web app does.
+
+After changing the extension's code, run `npm run build` again and press the reload icon on the NexLock card in `chrome://extensions`. While developing, `npm run watch` rebuilds on every save.
 
 ### 4.6 Put it online (Railway, free plan)
 
@@ -314,7 +341,7 @@ The `Dockerfile` and `railway.json` in this folder already tell Railway how to b
 
 5. **Add the app service and give it an address.**
    - Click **+ Create**, then **Empty Service**, and rename it to `nexlock`.
-   - In that service, go to **Settings → Networking** and click **Generate Domain**. Accept the port it suggests.
+   - In that service, go to **Settings → Networking** and click **Generate Domain**. If it asks for a port, use `8080` (the port Railway gives the server; the deploy log shows it as `running secure on port 8080`).
    - Copy the address it shows.
 
 6. **Set the variables.** First make three **different** secrets: run `openssl rand -base64 48` three times. Then open the **nexlock** service, go to **Variables → Raw Editor**, paste this and fill in your values:
@@ -326,20 +353,32 @@ The `Dockerfile` and `railway.json` in this folder already tell Railway how to b
    COOKIE_SECRET=<third secret>
    TRUST_PROXY=1
    ```
-   - Type `DATABASE_URL` exactly as shown; Railway fills in the real database address itself.
-   - `FRONTEND_URL` must start with `https://` and have **no** `/` at the end.
+   - **Replace everything in `< >`, including the brackets.** For example, `JWT_SECRET=<first secret>` must become `JWT_SECRET=` followed by the 64 characters `openssl` printed. Pasting the example text as it is was the cause of a real failed deploy.
+   - Type `DATABASE_URL` exactly as shown; Railway fills in the real database address itself. `Postgres` must match the name of the database tile.
+   - `FRONTEND_URL` is your **public** domain from step 5 (ending in `.up.railway.app`), not the `.railway.internal` one. It must start with `https://` and have **no** `/` at the end.
+   - Click **Update Variables**, then the **Deploy** / **Apply changes** banner at the top. Railway doesn't use new variables until you do.
 
-7. **Deploy.** Back in the terminal, in the NexLock folder:
-   ```bash
-   railway link              # pick the nexlock project, then the nexlock service
-   railway up                # uploads and builds (3–6 minutes)
+7. **Deploy.** Choose one way:
+   - **From the terminal:** in the NexLock folder, run:
+     ```bash
+     railway link              # pick the nexlock project, then the nexlock service
+     railway up                # uploads and builds (3–6 minutes)
+     ```
+   - **From GitHub:** push the project to a GitHub repository and connect it to the nexlock service (**Settings → Source**). Every push then deploys automatically.
+
+   The deploy log starts with a **startup check**. It lists each setting as `set (N characters)`, `EMPTY` or `MISSING`, and never prints the values. With correct settings, the secrets show 64 characters each.
+
+8. **Check it.** The deploy log should end with:
    ```
-
-8. **Check it.**
+   All migrations have been successfully applied.
+   NexLock Backend running secure on port 8080
+   Serving the web app from /app/frontend/dist
+   ```
+   Then:
    - Open `https://<your address>/health`. It should say `{"status":"ok",...}`.
    - Open `https://<your address>`, create an account and save an item.
 
-**To update later:** run `railway up` again. New database migrations are applied automatically.
+**To update later:** run `railway up` again, or push to GitHub if you deploy from there. New database migrations are applied automatically.
 
 > **Security warning:** keep the three secrets only in Railway's Variables page. Never put them in a file in the project, in the README or in a chat. If one leaks, replace it in Railway; everyone will then have to log in again. Never use the public Hardhat test key for anchoring on Sepolia.
 
@@ -349,13 +388,55 @@ The `Dockerfile` and `railway.json` in this folder already tell Railway how to b
 
 | What you see | What to do |
 |---|---|
-| Logs say `Invalid server configuration` | A variable is missing, or a secret is shorter than 32 characters. The log line names it. |
+| Startup check shows `DATABASE_URL: MISSING` or `EMPTY` | The variable is missing on the **nexlock** service, or `${{Postgres.DATABASE_URL}}` points to a wrong name. Re-add it: type `${{` and pick **Postgres → DATABASE_URL** from the list. Then click **Deploy**. |
+| Logs say `Invalid server configuration`, or the startup check shows secrets of 14–15 characters | A variable is missing, or a secret is too short (it needs 32+ characters). 14–15 characters means the example text `<first secret>` was pasted instead of a real secret. |
+| The page says "Application failed to respond" | The public domain points to the wrong port. **Settings → Networking**: set the domain's port to `8080`. |
 | Login does nothing, or says "CSRF Protection: Origin mismatch" | `FRONTEND_URL` doesn't exactly match the address in the browser. |
 | `Can't reach database server` | Check `DATABASE_URL` is `${{Postgres.DATABASE_URL}}` and Postgres is running. |
 | Logs say `Error: P3009 ... migration ... failed` | An earlier deploy left a failed migration in the online database. If the database holds nothing you need (a new deploy), delete the **Postgres** service, add a new one named `Postgres`, re-link `DATABASE_URL` and deploy again. |
 | Site stopped late in the month | The free $5 ran out. It comes back next month. |
 
 Logs: dashboard → **nexlock** → **Deployments** → **View logs**, or `railway logs`. For more detail, see [DEPLOY.md](DEPLOY.md).
+
+### 4.7 (Optional) Turn on phone approval
+
+Phone approval makes your phone the key for logins you choose (your bank, your email). Their passwords can then only be shown, copied or filled after you approve on the phone. The "phone app" is the NexLock website installed on your phone's Home Screen, so there's nothing to download from an app store.
+
+**Set it up (once, on the phone):**
+1. On your phone, open your NexLock site (for example `https://nexlock-production.up.railway.app`).
+   - **iPhone (Safari):** tap **Share → Add to Home Screen**.
+   - **Android (Chrome):** tap **⋮ → Add to Home screen** (or **Install app**).
+2. Open NexLock from the new Home Screen icon and log in.
+3. Open **Settings & 2FA → Phone Approval**, give the phone a name, and tap **Use this device as my approver**.
+4. **Write down the recovery code** it shows (6 groups of 4 characters) and keep it somewhere safe, on paper for example. It is shown only once. If you lose the phone, it is the only way to open your protected passwords again.
+
+**Protect a login** (on any device): add or edit a login and tick **Require phone approval**. From then on, the password is stored locked to the phone's key.
+
+**Use it:**
+1. On your laptop (website or extension), click show, copy or **Fill** on a protected login. A box shows a **6-digit code** and "Check your phone".
+2. Open NexLock on the phone. It shows **Approve sign-in?** with the login's name, the site, the device that is asking and the same 6-digit code.
+3. If the codes match, tap **Approve**. The laptop gets the password and fills it. If you didn't ask for it, tap **Deny**.
+- A request expires after 2 minutes. On the laptop, a shown password is hidden again after 1 minute.
+- On the phone itself, protected passwords open directly, with no request.
+
+**New phone:** log in on the new phone, open **Settings & 2FA → Phone Approval**, and enter your recovery code under **Restore approver on this device**.
+
+**Turn it off:** on the phone, tap **Turn off phone approval** and enter your master password. All protected passwords go back to normal first, so nothing is lost. If the phone **and** the recovery code are both lost, use **Remove approver (phone lost)** on another device. The protected passwords can then never be opened again, so restore with the recovery code instead whenever you can.
+
+**Before using it on the live site:** push the latest code so Railway redeploys. The new database tables are added automatically when the app starts.
+
+### 4.8 Store files (encrypted)
+
+The **Files** section keeps documents, scans and photos next to your passwords. It replaces the separate NexVault app.
+
+**Use it:**
+1. Click **Files** in the sidebar, then **+ File** (or choose **File** as the type when adding an item).
+2. Choose a file or drop it on the box, give it a name and press **Save Item**. A progress bar shows the upload.
+3. Open the file in the list to **Download** it, or **Preview** it if it's an image. NexLock first checks the file against its fingerprint in your vault, then decrypts it on your device.
+
+**Limits:** each file can be up to 25 MB, and each account up to 200 MB. The form shows how much space is left. Deleting a file from the Trash frees its space.
+
+**Where the files go:** by default, into the same Postgres database as everything else, which needs no setup. For more space, point NexLock at an S3 bucket (AWS S3, Cloudflare R2, or any S3-compatible store); [DEPLOY.md](DEPLOY.md) explains how. Either way, the server and the bucket only ever hold encrypted bytes.
 
 ---
 
@@ -387,7 +468,7 @@ Last results: security ✅ all pass · enterprise ✅ 15/15 · integrity ✅ 20/
 
 ## 6. Everything that was changed and why
 
-The changes happened in ten rounds. Each item says **what was wrong** (or missing) and **what was done**.
+The changes happened in fourteen rounds. Each item says **what was wrong** (or missing) and **what was done**.
 
 ### Round 1: Fixed the biometric login bypass
 
@@ -604,9 +685,160 @@ How this is done: `React.lazy` for the pages (`App.tsx`), `await import('ethers'
 - Chrome then went through sign-up, saving an item, logout, login and every tool page, at phone size and desktop size. There were no console errors and no blocked requests.
 - Page addresses return the app. Unknown `/api` paths and missing files return 404. JavaScript is gzipped.
 - The test accounts were deleted afterwards.
-- **Not tested:** the Docker build itself, because Docker is not installed on this computer. Railway runs it on its own servers.
+- The Docker build itself couldn't be tested on this computer (no Docker). It was then built and run on Railway in Round 11.
 
 **Next:** follow [DEPLOY.md](DEPLOY.md).
+
+### Round 11: First real deploy on Railway, and what it fixed
+
+NexLock is now live on Railway. The first deploys failed three times. Each failure taught something, and each lesson is now built in.
+
+| Problem | Why it happened | What was done |
+|---|---|---|
+| **The server crashed with no clear reason** | The logs showed Prisma errors, but not which settings the container had actually received. | **Startup check.** Before anything else, the container lists each required setting as `set (N characters)`, `EMPTY` or `MISSING`. It prints only names and lengths, never values, so the log is safe to share. If `DATABASE_URL` is missing, it stops with instructions. (`backend/scripts/start.sh`, `Dockerfile`) |
+| **`Environment variable not found: DATABASE_URL`**, then **secrets 14–15 characters long** | The database hadn't been created on Railway yet. Then the example text from step 6 (`<first secret>`, `https://<your address from step 5>`) was pasted as it is. The startup check's lengths gave it away: `<first secret>` is exactly 14 characters. | No code change was needed. The guide (section 4.6, step 6) now says clearly to replace the `< >` parts. It also says to use the **public** domain and to click **Deploy** after changing variables. |
+| **`relation "ActivityLog" does not exist`**, then **`P3009` (failed migration)** | Five tables (`ActivityLog`, `EmergencyAccess`, `Organization`, `OrganizationMember`, `WebAuthnCredential`) and some columns had been added to the schema without a migration. Local databases got them through `prisma db push`, which skips migrations. A brand-new database built only from migrations didn't have them, so the next migration failed. | **New migration** `20261212155000_enterprise_features`, placed before `integrity_anchors`, creates everything that was missing. Checked on a throwaway database: all 4 migrations apply, and the result matches the schema exactly. On Railway, the empty database holding the failed record was replaced with a fresh one. |
+
+**Result:** the log shows all 4 migrations applied, the server running on port 8080 and serving the website. Sign-up and saving items work on the live site.
+
+**If you also run NexLock on your own computer:** your local database already has these tables (from `db push`). Record the new migration as applied once. This only adds a record and changes no data:
+
+```bash
+cd backend && npx prisma migrate resolve --applied 20261212155000_enterprise_features
+```
+
+**Rule for the future:** change the database with `npx prisma migrate dev --name <what-changed>`, never `prisma db push`. Then every database, including the online one, gets the same changes.
+
+### Round 12: A real browser extension
+
+**What was wrong:** the extension was a demo. Its popup showed three hard-coded fake logins (with their passwords written in the HTML), it never talked to your vault, and its Lock button only showed a message. Its fill script was also injected into every page you visited.
+
+**What it does now:**
+
+| Feature | How it works | Files |
+|---|---|---|
+| **Logs in to your own NexLock** | Enter your site's address once. Chrome asks for permission for that one site only. Login supports 2FA codes. | `extension/src/popup.ts`, `src/lib/api.ts` |
+| **Zero-knowledge, same as the website** | Your master password is turned into keys **inside the extension** (Argon2id). The server only ever receives the login hash and sends back encrypted items. The extension doesn't copy the crypto code: the build takes it straight from the web app (`frontend/src/utils/crypto.ts`), so both always work identically. | `src/lib/vault.ts`, `build.mjs` |
+| **Its own login session** | The extension gets its own session, separate from the website's. It shows up in **Settings → Device sessions** as "NexLock extension", where you can revoke it. (Sharing the website's cookies would make the two clash every time a token is renewed.) | `backend/src/controllers/auth.controller.ts`, `backend/src/middleware/auth.middleware.ts`, `backend/src/utils/validation.ts` |
+| **Fills only the right site** | Logins whose address matches the current page are listed first with a **Fill** button. Others have none. The page is checked twice: in the popup, and again inside the page just before filling, in case it changed. Lookalike domains never match. Addresses saved without `https://` (like `github.com`) now work too. | `src/lib/origin.ts`, `src/content.ts` |
+| **Touches pages only when you press Fill** | The fill script is injected into the current tab only when you press Fill, and only into the main page, never into embedded frames. It no longer runs on every website. It fills fields the way typing does, so modern sites (React and others) notice. It also handles two-step logins where the username comes first. | `src/content.ts`, `src/static/manifest.json` |
+| **Checks integrity** | The extension verifies the vault against your signed fingerprint and warns about rollbacks, exactly like the web app. It only reads; it never changes the vault. | `src/lib/vault.ts`, `frontend/src/utils/commitment.ts` (shared) |
+| **Keeps keys in memory only** | Unlocked keys live in Chrome's memory-only session storage: never on disk, and not readable by websites or injected scripts. The disk holds only the server address, the *encrypted* vault key and the session token. Your passwords are never stored by the extension. | `src/lib/storage.ts` |
+| **Locks itself** | After 15 minutes without use (adjustable from 1 minute to 4 hours), when the screen locks, and when the browser closes. | `src/background.ts`, `src/lib/alarms.ts` |
+| **Clears the clipboard** | A copied password is wiped after 30 seconds, even if the popup is closed. | `src/background.ts`, `src/offscreen.ts` |
+
+**Changes in the rest of the project:**
+- **Backend:** requests that carry the header `X-NexLock-Client: extension` and come from an extension page get their tokens in the response body instead of cookies, and send them back as `Authorization: Bearer`. The CSRF rule still blocks any website from using this: tested, a request with that header from `https://evil.example` gets "Origin mismatch".
+- **Frontend:** the vault-fingerprint functions moved into `frontend/src/utils/commitment.ts`, so the extension can reuse them. `crypto.ts` gained `deriveSubkeyBytes`. The key derivation itself is unchanged (an account made on the website logs in through the extension, which proves it).
+
+**How it was checked:** the extension was loaded into Chrome and driven automatically against a test server:
+1. Registered on the website and saved two logins: one for the test site, one for `github.com`.
+2. Logged in through the extension. It showed **Verified #3**, the test-site login under "On this site" with a Fill button, and GitHub without one.
+3. Pressed Fill. The email and password landed in the right fields, and the page's search box stayed empty.
+4. Checked storage: no password anywhere in the extension's storage. The memory-only storage held only the keys and access token.
+5. The website's session list showed "NexLock extension".
+6. Lock and unlock worked. A wrong password was refused. Auto-lock was set for 15 minutes. Search worked.
+7. After the access token was deleted, the extension renewed it by itself.
+8. Logout removed the session on the server too.
+9. The backend security test suite still passes in full.
+
+The test accounts were deleted afterwards.
+
+**Not done yet:**
+- **Not on the Chrome Web Store.** You install it by hand (section 4.5).
+- **No saving from the extension.** It doesn't offer to save new passwords when you sign up somewhere; add them in the web app.
+- **No passkey login.** Logging in to the extension itself with a passkey isn't supported; use the master password.
+
+### Round 13: Phone approval
+
+**What was missing:** anyone who learned your master password could open every password in your vault. There was no way to say "this login also needs my phone".
+
+**What it does now:** you pick one device, normally your phone running NexLock from its Home Screen, as your **approver**. For logins you mark **Require phone approval**, the password can only be opened with a key that lives on that phone. This is enforced by encryption, not just by the app's buttons: without the phone, the password can't be decrypted at all, even by someone who has your master password or controls the server.
+
+**How it works:**
+
+| Step | What happens | Files |
+|---|---|---|
+| **The phone gets a key** | The phone creates an RSA-3072 key pair. The private half is stored in the phone's browser as a *non-extractable* key: it can be used there, but no script can read it out. The public half goes to the server. A copy of the private key, locked with a random **recovery code** (120 bits), is stored on the server for restoring on a new phone. | `frontend/src/utils/approvalCrypto.ts`, `frontend/src/utils/approverKeyStore.ts`, `frontend/src/components/PhoneApprovalCard.tsx` |
+| **A protected password is sealed** | Each protected password gets its own random key. The password is encrypted with it, and that key is locked to the phone's public key. Both go inside the login's normal encrypted data, so the server still sees only scrambled bytes. The vault fingerprints and integrity checks work exactly as before. | `approvalCrypto.ts` (`sealSecret`), `frontend/src/components/ItemModal.tsx` |
+| **Another device asks** | The laptop or extension makes a one-time key pair (ECDH P-256) and sends a request with the public half. Both screens show a **6-digit code** computed from that key and the login. If anything in between swapped the key, the codes would differ. | `frontend/src/store/approval.store.ts`, `extension/src/lib/approval.ts` |
+| **The phone approves** | The phone looks up the login in **its own** decrypted vault (never trusting what the request says), unlocks the password's key with its private key, and sends it back encrypted to the asker's one-time key. Only the asker can read the answer. | `frontend/src/components/PhoneApproval.tsx` |
+| **The server only passes messages** | New tables `ApprovalDevice` and `ApprovalRequest`. Requests expire after 2 minutes. Only the session that asked can collect the answer, it's handed out once and then wiped, and a request can only be answered once. At most 5 can wait at a time. Every step goes into the activity log. Removing the approver needs the master password. | `backend/src/controllers/approval.controller.ts`, `backend/src/routes/approval.routes.ts`, `backend/prisma/migrations/20261213120000_phone_approval/` |
+
+**Other changes:**
+- **Security Auditor:** protected logins are left out of the weak/reused password check, because this device can't read them.
+- **Extension (v1.2.0):** protected logins show **Phone approval** in the list. **Fill** and **Copy password** ask the phone first and show the same 6-digit code.
+
+**How it was checked:** two separate Chrome browsers, one at iPhone size as the "phone" and one at desktop size as the "laptop", were driven automatically against a test server with a throwaway database. All 27 checks passed:
+1. The phone became the approver and showed a recovery code. A protected login was saved, and the phone opened it directly.
+2. The laptop logged in. It showed **Needs phone approval** and didn't have the password.
+3. The laptop asked. The phone showed the request with the login name, the site and the **same code**, and approved. The laptop then showed the right password.
+4. Security checks:
+   - The phone's own session couldn't read the answer meant for the laptop.
+   - A second answer to the same request was refused.
+   - The answer could be collected only once.
+5. A denied request left the laptop with no password and showed "Denied on your phone". The activity log recorded every step.
+6. A wrong recovery code was refused. The right one made the laptop an approver.
+7. Turning approval off on the phone returned the password to normal.
+8. The extension tests passed (9 checks):
+   - Protected logins showed the **Phone approval** label.
+   - The sealed password was nowhere in the extension's storage.
+   - The phone showed the same code as the extension and labelled the request "NexLock extension".
+   - After approval, the test page was filled correctly.
+   - A denied **Copy password** showed the denial and closed the waiting box.
+9. The backend security test suite still passes in full.
+
+The test database, with all its test accounts, was deleted afterwards. Your own database wasn't used.
+
+**Not done yet:**
+- **No push notifications.** The phone sees a request only while NexLock is open and unlocked on it. Open the app when the laptop says "Check your phone".
+- **One approver per account.**
+- **Backups:** an exported backup file still contains protected passwords in their sealed form, so restoring them needs the approver key.
+
+### Round 14: NexVault's file storage, rebuilt inside NexLock
+
+**What was wrong:** encrypted files lived in a separate app, NexVault, with a much weaker design:
+- The server encrypted the files and saved each file's key in plaintext in Firestore, next to the file's location, so anyone with database access could open every file.
+- It used a separate login (Firebase).
+- It sent one blockchain transaction per file, all signed by the server's wallet.
+
+**What was done:** files are now a normal vault item type, **FILE**, built the zero-knowledge way. NexVault's code wasn't copied; its idea was rebuilt on NexLock's design.
+
+| | NexVault | NexLock Files |
+|---|---|---|
+| Who encrypts | The server | Your browser, before upload |
+| Where the file key lives | Firestore, in plaintext | Inside the vault item, encrypted with your vault key |
+| What the server or bucket can read | Everything | Nothing: only scrambled bytes |
+| Tamper check | Hash on chain, never checked on download | The file's SHA-256 is inside your signed vault fingerprint and is checked before every download |
+| Blockchain | One transaction per file | None extra: the vault fingerprint (already anchored) covers files |
+| Login | Firebase | NexLock (Argon2id, 2FA, passkeys) |
+
+**How it works:**
+- **Encrypting:** each file gets its own random AES-256-GCM key. The encryption is tied to the item's ID, so a stored file only opens as the item it was made for. The file name, type, size, key and SHA-256 fingerprint are saved inside the item's encrypted data. (`frontend/src/utils/fileCrypto.ts`)
+- **Uploading:** the browser asks for a slot, sends the encrypted bytes, then the item is saved. Uploads that never finish, or whose item was never saved, are cleaned up after an hour. (`frontend/src/utils/fileTransfer.ts`, `backend/src/controllers/files.controller.ts`)
+- **Storage:** Postgres by default (new `FileBlob` table), or an S3-compatible bucket through short-lived pre-signed links, so file bytes skip the server. (`backend/src/files/storage.ts`, migration `20261213180000_encrypted_files`)
+- **Checks on the server:** a size limit per file, a quota per account, and only the owner can reach a file. Permanently deleting the item also deletes the stored file, from the bucket too.
+- **Screens:** a **Files** tab and **+ File** button, an upload box with drag and drop and a progress bar, and a file view with **Download** and image **Preview**. It works on phones too. (`Sidebar.tsx`, `VaultList.tsx`, `ItemModal.tsx`, `FileDetails.tsx`)
+- **Bug found and fixed while testing:** the built website carried its own CSP in a `<meta>` tag, which would have blocked uploads to a bucket. When the backend serves the website it now removes that tag, so only its own CSP header applies, and that header already allows the bucket. (`backend/src/server.ts`)
+
+**How it was checked:** Chrome was driven automatically against a test server with a throwaway database.
+- **Database storage, 19 checks passed:**
+  - Storage contents: the server held only ciphertext (no PNG signature, exactly 28 bytes larger than the original). The file name appeared nowhere in the database.
+  - Opening: the image preview decrypted correctly, and the downloaded file was byte-for-byte identical to the original.
+  - Tampering: after one byte was changed on the server, the download was refused with "does not match its fingerprint".
+  - Limits: an oversized file was refused, and the account quota was enforced.
+  - The vault fingerprint still matched.
+  - Isolation: a second account got "not found" for the first account's file, and couldn't attach an upload to the other account's item.
+  - Permanent delete removed the stored file.
+- **S3 storage, 8 checks passed** against a local S3 test server: upload straight to the bucket, ciphertext only in the bucket, preview, identical download, a tampered bucket file refused, and the object deleted together with the item.
+- The phone approval tests and the backend security suite still pass.
+
+The test database, test files and accounts were deleted afterwards.
+
+**Not done yet:**
+- **No file sharing.** NexVault shared files with wallet addresses. In NexLock, sharing a file with another user (with RSA, like team sharing) is the next step.
+- **Emergency access:** a trustee can see your file items but can't download the files yet.
+- **Files are kept whole in memory** while being encrypted, which is why the limit is 25 MB.
 
 ---
 
@@ -621,6 +853,17 @@ How this is done: `React.lazy` for the pages (`App.tsx`), `await import('ethers'
 | The 3D model doesn't show | Open the item from the list. If it still doesn't show, open the browser console (Safari: **Develop → Show JavaScript Console**; Chrome: **View → Developer → JavaScript Console**) and look for `3D model failed to render`. |
 | On a phone, the item details are missing | That is by design. Phones show the list first. Tap an item to open it, and tap the back arrow to return. The menu button (top left) opens the sidebar. |
 | A page shows "Loading" for a moment the first time you open it | Normal. Pages like Settings now download only when first opened, which makes the first visit faster. |
+| Extension: login fails with "Origin mismatch" or "Authentication required" on the live site | The online server is still running code from before Round 12. Push the latest code so Railway redeploys, then try again. |
+| Extension: no **Fill** button for a login | The login's saved website address doesn't match this page. Edit the login in the web app and set its address, for example `https://github.com`. |
+| Extension shows **NOT CHECKED** | Your vault has no signed fingerprint yet. Open the web vault once; it creates one. |
+| Extension: "Can't reach …" | Check the server address (`https://…`, no path), and that you clicked **Allow** when Chrome asked. To start over, choose **Use a different server** on the login screen. |
+| Files: "Not enough file storage left" | The account has reached its quota (200 MB by default). Delete files and empty them from the Trash, or raise `FILES_QUOTA_MB` on the server. |
+| Files: "does not match its fingerprint" | The stored file isn't the one you uploaded: it was changed or swapped on the server. NexLock refuses to open it. Treat this as an alert. |
+| Files: upload fails with "Network Error" (bucket storage) | The bucket's CORS doesn't allow your site. See [DEPLOY.md](DEPLOY.md), "Optional: where encrypted files are stored". |
+| Phone approval: the phone never shows the request | The phone only checks while NexLock is **open, in front and unlocked** on it. Open it from the Home Screen and unlock. Requests expire after 2 minutes: ask again from the laptop if needed. |
+| Phone approval: the codes on the two screens differ | Tap **Deny**. Something changed the request on its way. Try again; if it happens again, don't approve and check **Activity Logs**. |
+| Phone approval: "This device no longer holds the approver key" | The phone's browser data was cleared (or it's a different browser on the phone). Restore it with your recovery code in **Settings & 2FA → Phone Approval**. |
+| Phone approval option is missing in the add/edit form | Set up an approver first (section 4.7). The option appears once one exists. |
 | The backend refuses to start | Read the first error line. It's usually a missing or weak secret in `backend/.env` (each must be 32+ characters and all three must be different). See section 4.2. |
 | "Too many requests" when logging in | The login rate limit is working (15 tries per 15 minutes). Wait, or restart the backend during development. |
 
@@ -630,10 +873,15 @@ How this is done: `React.lazy` for the pages (`App.tsx`), `await import('ethers'
 
 1. **Restart the backend after updating.** An old running build doesn't have these fixes and doesn't send vault fingerprints. Run `npm run build && npm start` (or `npm run dev`) in `backend/`.
 2. **Replace placeholder secrets** in `backend/.env` with real random ones (`openssl rand -base64 48`).
-3. **Test everything by hand in a real browser**: 2FA, passkeys, sharing, emergency access, the extension, and opening the app in two tabs at once. (Sign up, saving items and the 3D models were tested in Chrome; Safari still needs a manual check.)
-4. **Put it online:** follow [DEPLOY.md](DEPLOY.md) (Railway, free plan). **Optional:** deploy the contract to Sepolia so anyone can see the proofs on Etherscan; DEPLOY.md shows the extra variables.
-5. **Check on a real phone.** The phone layout was tested in Chrome's phone mode. Open the site on your own phone to confirm it. Use your computer's local network address, for example `http://192.168.1.20:5173`, and start Vite with `npm run dev -- --host`. Then point both sides at that address while testing: set `VITE_API_URL` in `frontend/.env` to the computer's address (for example `http://192.168.1.20:5001/api`). Set `FRONTEND_URL` in `backend/.env` to the address the phone opens. Otherwise the backend refuses the phone's requests.
-6. **Remember:** this project has not had a professional security audit. Don't store real, important passwords in it yet.
+3. **Test everything by hand in a real browser**: 2FA, passkeys, sharing, emergency access, and opening the app in two tabs at once. (Sign up, saving items, the 3D models and the extension were tested automatically in Chrome; Safari still needs a manual check.)
+4. **Online:** NexLock is deployed on Railway (section 4.6 and [DEPLOY.md](DEPLOY.md)). **Optional:** deploy the contract to Sepolia so anyone can see the proofs on Etherscan; DEPLOY.md shows the extra variables.
+5. **Check on a real phone.** The phone layout was tested in Chrome's phone mode. Open the **live Railway site** (`https://…up.railway.app`) on your phone to confirm it. A local-network address like `http://192.168.1.20:5173` does **not** work: browsers turn off the Web Crypto that NexLock needs on plain `http://` everywhere except `localhost`, so register, log in and unlock fail there.
+6. **Update the live site.** Push the latest code so Railway redeploys. The extension (Round 12), phone approval (Round 13) and files (Round 14) need the new backend, and the live server rejects them until then. The new database tables are created automatically when the app starts.
+7. **Update your local database.** In `backend/`, run `npx prisma migrate resolve --applied 20261212155000_enterprise_features` once (if you haven't yet), then `npx prisma migrate deploy` to add the phone approval and file tables. Restart the backend afterwards.
+8. **Extension, later:** publish it on the Chrome Web Store, so it no longer needs Developer mode. Optionally add saving new passwords from the extension.
+9. **Files, later:** share files with other NexLock users, give emergency contacts access to files, and allow bigger files by encrypting them in pieces.
+10. **Phone approval, later:** push notifications, so the phone alerts you even when NexLock is closed. Test it on a real iPhone and Android phone (it was tested in Chrome only).
+11. **Remember:** this project has not had a professional security audit. Don't store real, important passwords in it yet.
 
 ---
 
@@ -663,6 +911,11 @@ How this is done: `React.lazy` for the pages (`App.tsx`), `await import('ethers'
 | **TOTP / 2FA** | The 6-digit codes from an authenticator app that change every 30 seconds. |
 | **WebAuthn / passkey** | Logging in with Touch ID, Face ID, Windows Hello or a security key instead of only a password. |
 | **JWT** | A signed login token that proves who you are for a short time. |
+| **Bearer token** | A login token sent in the `Authorization` header of each request. The extension uses one instead of cookies, so its session stays separate from the website's. |
+| **Browser extension** | A small add-on that runs inside the browser. NexLock's adds a toolbar button that fills your logins. |
+| **Service worker (extension)** | The extension's background script. NexLock's only runs timers (auto-lock, clipboard clearing) and never sees passwords. |
+| **Session storage (extension)** | Chrome storage that lives only in memory. It's wiped when the browser closes, and websites can't read it. The unlocked keys are kept there. |
+| **activeTab** | A Chrome permission that lets the extension touch the current tab only after you click its button. That's why NexLock doesn't need access to every website. |
 | **Refresh token rotation** | Each time your login is renewed you get a brand-new token, and reusing an old one is treated as theft. |
 | **httpOnly cookie** | A cookie that page scripts can't read, so injected scripts can't steal your login. |
 | **CSP** | Content Security Policy: rules telling the browser which scripts are allowed to run, which blocks injected code. |
@@ -676,4 +929,14 @@ How this is done: `React.lazy` for the pages (`App.tsx`), `await import('ethers'
 | **Deploy** | Putting the app on a server on the internet so other people can use it. |
 | **Drawer** | A side menu that slides in over the page on small screens and hides again when you're done. |
 | **WebGL** | The browser feature that draws 3D graphics. The 3D models need it. |
+| **Approver** | The one device (normally your phone) whose key is needed to open passwords marked **Require phone approval**. |
+| **Add to Home Screen / installed web app (PWA)** | Saving a website to your phone's Home Screen so it opens full-screen like an app. NexLock's "phone app" is this. |
+| **ECDH** | A way for two devices to agree on a shared secret key over the internet without ever sending the key itself. Used to send the approved key to the asking device only. |
+| **Non-extractable key** | A key the browser stores and can use, but refuses to hand out, even to the website's own code. |
+| **IndexedDB** | A database built into the browser. The phone keeps its approver key there. |
+| **Recovery code** | A long random code shown once when you set up phone approval. It unlocks a backup of the phone's key, for moving to a new phone. |
+| **Verification code** | The 6-digit number shown on both screens during an approval. If they match, you know the request reaching the phone is really the one you made. |
+| **S3 / bucket** | Online file storage (Amazon S3, or compatible ones like Cloudflare R2). A bucket is one storage space in it. |
+| **Pre-signed URL** | A web link to one file in a bucket that works for a few minutes only. It lets the browser upload or download that file directly, without the bucket's password. |
+| **Quota** | The most storage space one account may use. |
 | **Prisma / migration** | Prisma is the tool the backend uses to talk to the database. A migration is a saved step that changes the database structure. |

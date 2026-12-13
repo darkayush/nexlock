@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/auth.store.js';
 import { useVaultStore } from '../store/vault.store.js';
+import { PhoneApprovalCard } from './PhoneApprovalCard.js';
 import { api } from '../utils/api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import QRCode from 'qrcode';
@@ -335,6 +336,8 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
         </div>
+
+        <PhoneApprovalCard />
 
         {/* Sessions Section */}
         <div className="glass-card p-6 space-y-5">
