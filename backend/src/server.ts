@@ -3,7 +3,7 @@ import { config } from './config.js';
 import express from 'express';
 import compression from 'compression';
 import cors from 'cors';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.routes.js';
 import vaultRoutes from './routes/vault.routes.js';
 import enterpriseRoutes from './routes/enterprise.routes.js';
 import approvalRoutes from './routes/approval.routes.js';
+import filesRoutes from './routes/files.routes.js';
 import integrityRoutes from './integrity/integrity.routes.js';
 import { startAnchorScheduler } from './integrity/anchor.service.js';
 import { isExtensionClient } from './utils/validation.js';
@@ -41,7 +42,7 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'], // blob: for previews of decrypted images
         fontSrc: ["'self'"],
         connectSrc: ["'self'", FRONTEND_URL, ...config.cspConnectExtra],
         workerSrc: ["'self'"],
@@ -107,6 +108,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/enterprise', enterpriseRoutes);
 app.use('/api/approvals', approvalRoutes);
+app.use('/api/files', filesRoutes);
 app.use('/api/integrity', integrityRoutes);
 
 // Health check
@@ -122,10 +124,18 @@ if (serveFrontend) {
     express.static(path.join(FRONTEND_DIST!, 'assets'), { immutable: true, maxAge: '1y', index: false, fallthrough: false })
   );
   app.use(express.static(FRONTEND_DIST!, { index: false, maxAge: '1h' }));
+  // The build puts a CSP <meta> tag in index.html for static hosts. Here the
+  // CSP header above already covers the page, and it knows origins the build
+  // can't (the file bucket), while a browser enforces both policies. So the
+  // page is served without the tag and the header alone applies.
+  const indexHtml = readFileSync(path.join(FRONTEND_DIST!, 'index.html'), 'utf8').replace(
+    /\s*<meta http-equiv="Content-Security-Policy"[^>]*>/i,
+    ''
+  );
   // Any other page address (not /api) gets the app itself
   app.get(/^\/(?!api\/).*/, (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(FRONTEND_DIST!, 'index.html'));
+    res.type('html').send(indexHtml);
   });
 }
 

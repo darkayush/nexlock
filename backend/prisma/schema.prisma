@@ -31,12 +31,14 @@ model User {
   vaultCommitments   VaultCommitment[]
   approvalDevice     ApprovalDevice?
   approvalRequests   ApprovalRequest[]
+  fileBlobs          FileBlob[]
 }
 
 enum VaultItemType {
   LOGIN
   NOTE
   CARD
+  FILE
 }
 
 model VaultItem {
@@ -214,4 +216,22 @@ model ApprovalRequest {
 
   @@index([userId, status])
   @@index([deviceId, status])
+}
+
+// Encrypted file contents. The file is encrypted in the browser with its own
+// random key, which lives only inside the FILE vault item's encrypted data, so
+// this table (and the S3 bucket, when used) only ever holds ciphertext.
+model FileBlob {
+  id        String   @id @default(uuid()) // Also the object key in S3
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String // The FILE vault item it belongs to
+  size      Int // Ciphertext size in bytes
+  storage   String // "db" or "s3"
+  status    String   @default("pending") // pending | ready
+  data      Bytes? // Ciphertext, when storage = "db"
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([itemId])
 }

@@ -9,6 +9,7 @@ import {
   StaleCommitmentError,
   sendStale,
 } from '../integrity/integrity.controller.js';
+import { removeFilesForItem } from './files.controller.js';
 
 // Encrypted name and data limits (ciphertext is ~1.4x plaintext after base64 + JSON)
 const encryptedNameSchema = encryptedPayloadSchema(4 * 1024);
@@ -193,6 +194,7 @@ export const deleteVaultItem = mutation(
   async ({ tx, userId, itemId }) => {
     await ownedItem(tx, userId, itemId!);
     await tx.vaultItem.delete({ where: { id: itemId! } });
+    await removeFilesForItem(tx, userId, itemId!); // the encrypted file contents, for FILE items
     return { success: true, message: 'Item permanently deleted' };
   },
   { needsItemId: true }

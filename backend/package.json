@@ -12,6 +12,8 @@
     "anchor:now": "tsx src/integrity/anchor-now.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@prisma/client": "^5.14.0",
     "@simplewebauthn/server": "^14.2.0",
     "argon2": "^0.40.1",

@@ -37,12 +37,27 @@ const envSchema = z
     // Folder with the built web app (frontend/dist) to serve from this server
     FRONTEND_DIST: z.string().min(1).optional(),
     ANCHOR_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(24 * 60).default(10),
+    // Encrypted file storage. Files are encrypted in the browser; the server only
+    // ever holds ciphertext. Without S3_BUCKET they are kept in Postgres.
+    FILES_MAX_MB: z.coerce.number().positive().max(100).default(25),
+    FILES_QUOTA_MB: z.coerce.number().positive().default(200),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_ENDPOINT: z.string().url().optional(), // For Cloudflare R2, MinIO, Railway buckets and other S3-compatible stores
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   })
   .refine(
     env =>
       [env.ANCHOR_RPC_URL, env.ANCHOR_CONTRACT_ADDRESS, env.ANCHOR_PRIVATE_KEY].every(Boolean) ||
       [env.ANCHOR_RPC_URL, env.ANCHOR_CONTRACT_ADDRESS, env.ANCHOR_PRIVATE_KEY].every(v => !v),
     { message: 'Set all of ANCHOR_RPC_URL, ANCHOR_CONTRACT_ADDRESS and ANCHOR_PRIVATE_KEY, or none of them' }
+  )
+  .refine(
+    env =>
+      [env.S3_BUCKET, env.S3_ACCESS_KEY_ID, env.S3_SECRET_ACCESS_KEY].every(Boolean) ||
+      [env.S3_BUCKET, env.S3_ACCESS_KEY_ID, env.S3_SECRET_ACCESS_KEY].every(v => !v),
+    { message: 'Set all of S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or none of them' }
   )
   .refine(env => env.JWT_SECRET !== env.REFRESH_JWT_SECRET, {
     message: 'JWT_SECRET and REFRESH_JWT_SECRET must be different',
@@ -61,6 +76,20 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+const s3 = env.S3_BUCKET
+  ? {
+      bucket: env.S3_BUCKET,
+      region: env.S3_REGION,
+      endpoint: env.S3_ENDPOINT ?? null,
+      accessKeyId: env.S3_ACCESS_KEY_ID!,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY!,
+      // Origin the browser uploads to and downloads from (pre-signed URLs)
+      origin: env.S3_ENDPOINT
+        ? new URL(env.S3_ENDPOINT).origin
+        : `https://${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com`,
+    }
+  : null;
+
 export const config = {
   nodeEnv: env.NODE_ENV,
   isProduction: env.NODE_ENV === 'production',
@@ -73,7 +102,16 @@ export const config = {
   trustProxy: env.TRUST_PROXY,
   frontendDist: env.FRONTEND_DIST ?? null,
   // Other origins the served web app may call: the anchor RPC it reads in the browser
-  cspConnectExtra: env.VITE_ANCHOR_RPC_URL ? [new URL(env.VITE_ANCHOR_RPC_URL).origin] : [],
+  // and the file bucket it uploads to and downloads from
+  cspConnectExtra: [
+    ...(env.VITE_ANCHOR_RPC_URL ? [new URL(env.VITE_ANCHOR_RPC_URL).origin] : []),
+    ...(s3 ? [s3.origin] : []),
+  ],
+  files: {
+    maxBytes: Math.floor(env.FILES_MAX_MB * 1024 * 1024),
+    quotaBytes: Math.floor(env.FILES_QUOTA_MB * 1024 * 1024),
+    s3,
+  },
   anchor: env.ANCHOR_RPC_URL
     ? {
         rpcUrl: env.ANCHOR_RPC_URL,
