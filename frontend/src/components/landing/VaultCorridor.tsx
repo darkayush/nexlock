@@ -46,7 +46,8 @@ interface Layout {
   papers: number;
 }
 
-const DESKTOP: Layout = { perspective: 900, depth: 1900, cols: 10, rows: 9, cellW: 190, cellH: 128, papers: 9 };
+// Far columns sit under nearly opaque fog, so two fewer cost nothing visible
+const DESKTOP: Layout = { perspective: 900, depth: 1900, cols: 8, rows: 9, cellW: 190, cellH: 128, papers: 7 };
 const MOBILE: Layout = { perspective: 520, depth: 1200, cols: 7, rows: 8, cellW: 170, cellH: 112, papers: 4 };
 
 /* ------------------------------ corridor ------------------------------ */
@@ -80,26 +81,25 @@ const PaperFan: React.FC<{ seed: number; width: number }> = ({ seed, width }) =>
   );
 };
 
-const Drawer: React.FC<{ w: number; h: number; open: number; fog: number; papers: boolean; seed: number; flat: boolean }> = ({
+// Drawers are drawn flat in their wall: open ones show it with a lighter face,
+// a deep shadow and their papers. Pushing each one out in 3D made every drawer
+// its own GPU layer (130+), which made the page slow to open and flicker on phones.
+const Drawer: React.FC<{ w: number; h: number; open: number; fog: number; papers: boolean; seed: number }> = ({
   w,
   h,
   open,
   fog,
   papers,
   seed,
-  flat,
 }) => (
   <div
     className="relative rounded-[3px]"
     style={{
       width: w,
       height: h,
-      // Phones: open drawers stay in the wall plane (only their shadow and papers
-      // show they're open). Each pushed-out drawer is its own GPU layer, and too
-      // many of them make mobile browsers drop layers, which shows as flicker.
-      transform: open && !flat ? `translateZ(${open}px)` : undefined,
-      transformStyle: flat ? undefined : 'preserve-3d',
-      background: 'linear-gradient(180deg, #34383a 0%, #24272a 55%, #1b1d1f 100%)',
+      background: open
+        ? 'linear-gradient(180deg, #3d4245 0%, #2b2f32 55%, #202325 100%)'
+        : 'linear-gradient(180deg, #34383a 0%, #24272a 55%, #1b1d1f 100%)',
       border: '1px solid rgba(255,255,255,0.09)',
       boxShadow: open
         ? `0 ${Math.round(open / 2.5)}px ${Math.round(open)}px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.12)`
@@ -124,12 +124,11 @@ const Drawer: React.FC<{ w: number; h: number; open: number; fog: number; papers
   </div>
 );
 
-const Wall: React.FC<{ side: 'left' | 'right'; layout: Layout; seed: number; sparse: boolean; flat: boolean }> = ({
+const Wall: React.FC<{ side: 'left' | 'right'; layout: Layout; seed: number; sparse: boolean }> = ({
   side,
   layout,
   seed,
   sparse,
-  flat,
 }) => {
   const columns = useMemo(() => {
     const rand = seeded(seed);
@@ -153,8 +152,7 @@ const Wall: React.FC<{ side: 'left' | 'right'; layout: Layout; seed: number; spa
         height: layout.rows * layout.cellH,
         transformOrigin: side === 'left' ? '0% 50%' : '100% 50%',
         transform: `rotateY(${side === 'left' ? 90 : -90}deg)`,
-        // Flat on phones: the whole wall is drawn as one layer
-        transformStyle: flat ? undefined : 'preserve-3d',
+        // Flat: the whole wall is drawn once, as one layer
         flexDirection: side === 'left' ? 'row' : 'row-reverse',
         background: '#060706',
       }}
@@ -167,13 +165,12 @@ const Wall: React.FC<{ side: 'left' | 'right'; layout: Layout; seed: number; spa
             className="flex flex-col justify-end gap-2 px-2 pb-2"
             style={{
               width: layout.cellW,
-              transformStyle: flat ? undefined : 'preserve-3d',
               borderLeft: '6px solid #0b0c0c',
               borderRight: '6px solid #0b0c0c',
             }}
           >
             {column.map((d, r) => (
-              <Drawer key={r} w={drawerW} h={drawerH} open={d.open} fog={fog} papers={d.papers} seed={d.seed} flat={flat} />
+              <Drawer key={r} w={drawerW} h={drawerH} open={d.open} fog={fog} papers={d.papers} seed={d.seed} />
             ))}
           </div>
         );
@@ -209,11 +206,20 @@ const FloatingPaper: React.FC<{
   animate: boolean;
   light: boolean;
 }> = ({ x, y, rotate, size, blur, delay, duration, animate, light }) => (
-  <motion.div
-    className="absolute"
-    style={{ left: `${x}%`, top: `${y}%` }}
-    animate={animate ? { y: [0, -16, 0], rotate: [rotate, rotate + 5, rotate] } : { rotate }}
-    transition={animate ? { duration, delay, repeat: Infinity, ease: 'easeInOut' } : undefined}
+  // A CSS animation (index.css, .paper-float) runs on the compositor, so the
+  // drifting papers don't make the main thread redo work every frame
+  <div
+    className={`absolute ${animate ? 'paper-float' : ''}`}
+    style={
+      {
+        left: `${x}%`,
+        top: `${y}%`,
+        transform: `rotate(${rotate}deg)`,
+        '--paper-rot': `${rotate}deg`,
+        animationDuration: `${duration}s`,
+        animationDelay: `${delay}s`,
+      } as React.CSSProperties
+    }
   >
     <div
       className="rounded-[2px] p-[9%] space-y-[6%] overflow-hidden"
@@ -221,10 +227,10 @@ const FloatingPaper: React.FC<{
         width: size,
         height: size * 1.3,
         background: 'linear-gradient(155deg, #eceded 0%, #c9cbcd 55%, #9a9da1 100%)',
-        // Phones: a lighter shadow and no blur filter, which would be repainted every frame
-        boxShadow: light ? '0 10px 18px rgba(0,0,0,0.55)' : '0 20px 34px rgba(0,0,0,0.65)',
-        filter: blur && !light ? `blur(${blur}px)` : undefined,
-        opacity: blur ? 0.7 : 0.85,
+        // No blur filter: it would be redrawn on every frame of the float. Near
+        // ("blurred") sheets are just fainter.
+        boxShadow: light ? '0 10px 18px rgba(0,0,0,0.55)' : '0 16px 26px rgba(0,0,0,0.6)',
+        opacity: blur ? 0.62 : 0.85,
         transform: 'perspective(500px) rotateX(28deg) rotateY(-24deg)',
       }}
     >
@@ -232,7 +238,7 @@ const FloatingPaper: React.FC<{
         <div key={i} className="h-[2px] rounded-full bg-black/25" style={{ width: `${w}%` }} />
       ))}
     </div>
-  </motion.div>
+  </div>
 );
 
 /* ------------------------------ scene ------------------------------ */
@@ -270,6 +276,22 @@ export const VaultCorridor: React.FC<VaultCorridorProps> = ({ variant = 'hero' }
     return () => window.removeEventListener('mousemove', onMove);
   }, [reduceMotion, compact, mx, my]);
 
+  // Paint the page (headline, buttons) first, then fade the cabinet walls in,
+  // then start the drifting papers. Drawing the walls is the slowest part of
+  // the first frame, so this keeps opening the site quick.
+  const [wallsIn, setWallsIn] = useState(false);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => (raf2 = requestAnimationFrame(() => setWallsIn(true))));
+    const t = window.setTimeout(() => setSettled(true), 1200);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.clearTimeout(t);
+    };
+  }, []);
+
   const papers = useMemo(() => {
     const rand = seeded(compact ? 11 : 99);
     return Array.from({ length: layout.papers }, (_, i) => {
@@ -292,12 +314,16 @@ export const VaultCorridor: React.FC<VaultCorridorProps> = ({ variant = 'hero' }
     <div className="absolute inset-0 overflow-hidden select-none" style={{ contain: 'layout paint' }} aria-hidden={!hero}>
       {/* Corridor */}
       <motion.div
-        className="absolute inset-0"
-        style={{ perspective: layout.perspective, perspectiveOrigin: eye, transformStyle: 'preserve-3d' }}
+        className="absolute inset-0 transition-opacity duration-700"
+        style={{ perspective: layout.perspective, perspectiveOrigin: eye, transformStyle: 'preserve-3d', opacity: wallsIn ? 1 : 0 }}
       >
         <Floor layout={layout} glow={hero ? 0.22 : 0.12} />
-        <Wall side="left" layout={layout} seed={compact ? 5 : 21} sparse={compact} flat={compact} />
-        <Wall side="right" layout={layout} seed={compact ? 8 : 77} sparse={compact} flat={compact} />
+        {wallsIn && (
+          <>
+            <Wall side="left" layout={layout} seed={compact ? 5 : 21} sparse={compact} />
+            <Wall side="right" layout={layout} seed={compact ? 8 : 77} sparse={compact} />
+          </>
+        )}
       </motion.div>
 
       {/* Ceiling darkness and centre light */}
@@ -314,7 +340,7 @@ export const VaultCorridor: React.FC<VaultCorridorProps> = ({ variant = 'hero' }
       {/* Floating sheets (foreground) */}
       <motion.div className="absolute inset-0 pointer-events-none" style={paperLayer}>
         {papers.map((p, i) => (
-          <FloatingPaper key={i} {...p} animate={!reduceMotion} light={compact} />
+          <FloatingPaper key={i} {...p} animate={settled && !reduceMotion} light={compact} />
         ))}
       </motion.div>
 

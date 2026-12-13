@@ -81,7 +81,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
     isAuthenticated: false,
     isLocked: false,
     isLoading: false,
-    isRestoring: false,
+    // True from the start: the app checks for a saved session before showing any
+    // page, so the landing scene isn't built, torn down and built again on open
+    isRestoring: true,
     error: null,
 
     clearError: () => set({ error: null }),
@@ -92,7 +94,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
         // /auth/me does not spend a refresh token. If the access token has
         // expired, the API client refreshes once (coordinated across tabs) and retries.
         const response = await api.get('/auth/me');
-        const { user, protectedSVK } = response.data;
+        const { user, protectedSVK } = response.data ?? {};
+        // Anything but a real session (e.g. an HTML error page from a proxy) means signed out
+        if (!user?.id || !protectedSVK) throw new Error('No session');
         set({
           user,
           protectedSVK,

@@ -889,6 +889,15 @@ Everything was tested again from scratch on a throwaway database, which was dele
 
 **No more flicker on phones:** on a phone the landing and sign-in pages blinked: the nav bar and the headline disappeared in turn. The filing-cabinet corridor made about 130 separate 3D layers (every drawer, plus open drawers pushed out), the floating papers were animated with a blur filter, and the nav and pills blurred everything behind them. Phone GPUs run out of layer memory and drop layers, which shows as flicker. On screens under 768px the corridor is now drawn flat inside each wall (1 3D layer instead of 129), the papers have no blur, and the nav, pills and cards use a solid background instead of a backdrop blur (`landing/VaultCorridor.tsx`, `Landing.tsx`, `AuthShell.tsx`, `index.css`). Computers keep the full effect.
 
+**Faster to open:** the landing page lagged on opening, mostly on phones and computers with weaker graphics.
+- The cabinet walls are now drawn flat on every screen size (open drawers show it with a lighter front, a deep shadow and their papers). This is 1 layer per wall instead of one per drawer.
+- The two farthest columns, which were hidden in fog anyway, were removed.
+- The walls fade in just after the headline is shown.
+- The floating papers drift with a CSS animation (no blur filter), which the browser runs off the main thread, and only start a moment after the page opens.
+- The app used to build the landing scene, swap it for the "Restoring session" screen, then build it again. It now checks for a saved session first (`isRestoring` starts as `true`), and a reply without a real user (for example an error page) counts as signed out.
+
+Measured with software rendering, which behaves like a weak graphics chip: desktop went from about 11–19 to 60 frames per second; on a phone the first paint went from about 3.2 s to 1.2 s (4× slower CPU, fast 4G). With a fast graphics chip, the phone's first paint went from 560 ms to 372 ms.
+
 **Dependencies:** `npm audit fix` (no breaking upgrades) patched known issues in Express/`qs`, Axios, `follow-redirects` and `form-data`. `react-router-dom` was never used, so it was removed.
 
 **Still open (see section 8):**

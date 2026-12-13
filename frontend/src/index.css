@@ -170,6 +170,28 @@
   .hero-enter { animation: none; }
 }
 
+/* Landing corridor: drifting sheets of paper (runs on the compositor) */
+.paper-float {
+  animation-name: paper-float;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes paper-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--paper-rot));
+  }
+  50% {
+    transform: translateY(-16px) rotate(calc(var(--paper-rot) + 5deg));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-float {
+    animation: none;
+  }
+}
+
 /* Typing caret for the hero headline: solid while typing, blinking once done */
 .type-caret {
   display: inline-block;
