@@ -72,7 +72,8 @@ export const LockScreen: React.FC = () => {
           <button
             type="submit"
             disabled={isLoading || !password}
-            className="w-full cta-green"
+            aria-busy={isLoading}
+            className={`relative overflow-hidden w-full cta-green ${isLoading ? 'is-busy' : ''}`}
           >
             {isLoading ? (
               <>

@@ -433,7 +433,7 @@ const File3D: React.FC<File3DProps> = ({ height = 280, sha256 = '', focus = null
   const [open, setOpen] = useState(false);
 
   return (
-    <ModelStage height={height} cameraZ={6.3} hint="Drag to spin · click to open" label="3D preview of the encrypted file as a sealed folder.">
+    <ModelStage height={height} cameraZ={6.3} label="3D preview of the encrypted file as a sealed folder.">
       <Folder data={{ ...rest, sha256 }} open={open} animate={!reduceMotion} onToggle={() => setOpen(o => !o)} focus={focus} />
       <GroundShadow y={-1.75} width={3.6} />
     </ModelStage>

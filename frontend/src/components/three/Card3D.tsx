@@ -216,7 +216,7 @@ const Card3D: React.FC<Card3DProps> = ({ showBack = false, height = 260, focus =
   useEffect(() => setFlipped(showBack), [showBack]);
 
   return (
-    <ModelStage height={height} cameraZ={4.7} hint="Drag to spin · click to flip" label="3D preview of the saved card. Click to flip.">
+    <ModelStage height={height} cameraZ={4.7} label="3D preview of the saved card. Click to flip.">
       <CardModel data={data} flipped={flipped} onFlip={() => setFlipped(f => !f)} animate={!reduceMotion} focus={focus} />
       <GroundShadow y={-1.3} width={4.2} />
     </ModelStage>

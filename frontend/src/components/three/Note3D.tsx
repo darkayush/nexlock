@@ -372,7 +372,7 @@ const Note3D: React.FC<Note3DProps> = ({ title, body, height = 280, focus = null
   const [lifted, setLifted] = useState(false);
 
   return (
-    <ModelStage height={height} cameraZ={6} hint="Drag to spin · click to lift" label="3D preview of the secure note as a sealed paper stack.">
+    <ModelStage height={height} cameraZ={6} label="3D preview of the secure note as a sealed paper stack.">
       <PaperStack title={title} body={body} lifted={lifted} animate={!reduceMotion} onToggle={() => setLifted(l => !l)} focus={focus} />
       <GroundShadow y={-1.85} width={3.2} />
     </ModelStage>

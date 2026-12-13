@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useAuthStore } from '../store/auth.store.js';
-import { AuthShell } from './AuthShell.js';
+import { AuthShell, useAuthModelHeight } from './AuthShell.js';
 import { LogIn, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+
+const Server3D = lazy(() => import('./three/Server3D.js'));
 
 interface LoginProps {
   onToggleRegister: () => void;
@@ -15,6 +17,7 @@ export const Login: React.FC<LoginProps> = ({ onToggleRegister, onBack }) => {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [needs2Factor, setNeeds2Factor] = useState(false);
+  const modelHeight = useAuthModelHeight();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +31,23 @@ export const Login: React.FC<LoginProps> = ({ onToggleRegister, onBack }) => {
   };
 
   return (
-    <AuthShell onBack={onBack} eyebrow={needs2Factor ? 'Step 2 · Verify' : 'Unlock vault'}>
+    <AuthShell
+      onBack={onBack}
+      aside={
+        // The sign-up rack in red: the vault is already in its bay and streams back out while unlocking
+        <div className="w-full" style={{ height: modelHeight }}>
+          <Suspense fallback={null}>
+            <Server3D
+              accent="red"
+              phase={isLoading ? 'reading' : 'stored'}
+              email={email}
+              height={modelHeight}
+              cameraZ={modelHeight > 260 ? 8.6 : 6.9}
+            />
+          </Suspense>
+        </div>
+      }
+    >
         <h3 className="text-xl font-semibold tracking-tight text-center text-slate-50 mb-2">
           {needs2Factor ? 'Two-Factor Authentication' : 'Welcome Back'}
         </h3>
@@ -130,7 +149,8 @@ export const Login: React.FC<LoginProps> = ({ onToggleRegister, onBack }) => {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full cta-green mt-6"
+            aria-busy={isLoading}
+            className={`relative overflow-hidden w-full cta-green mt-6 ${isLoading ? 'is-busy' : ''}`}
           >
             {isLoading ? (
               <>

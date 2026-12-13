@@ -44,7 +44,7 @@ function App() {
   const {
     isAuthenticated,
     isLocked,
-    isLoading: authLoading,
+    isRestoring,
     initAuth,
     lock,
   } = useAuthStore();
@@ -149,8 +149,9 @@ function App() {
     setIsModalOpen(true);
   };
 
-  // If loading the initial session from cookie
-  if (authLoading && !isAuthenticated) {
+  // While the saved session is checked at start-up. Sign-in and sign-up keep
+  // their own forms on screen while they work.
+  if (isRestoring && !isAuthenticated) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-5">
         <Logo size="lg" />

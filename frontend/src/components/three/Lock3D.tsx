@@ -387,7 +387,7 @@ const Lock3D: React.FC<Lock3DProps> = ({ title, url, username, password, open = 
   useEffect(() => setOpen(open), [open]);
 
   return (
-    <ModelStage height={height} cameraZ={7} hint="Drag to spin · click to open" label="3D padlock for the saved login, coloured by password strength.">
+    <ModelStage height={height} cameraZ={7} label="3D padlock for the saved login, coloured by password strength.">
       <Padlock
         site={siteFromUrl(url, title)}
         username={username}

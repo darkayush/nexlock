@@ -165,6 +165,31 @@
   .hero-enter { animation: none; }
 }
 
+/* Typing caret for the hero headline: solid while typing, blinking once done */
+.type-caret {
+  display: inline-block;
+  width: 0.07em;
+  height: 0.85em;
+  margin-left: 0.06em;
+  vertical-align: -0.06em;
+  border-radius: 1px;
+  background: #00e65b;
+  box-shadow: 0 0 14px rgba(0, 230, 91, 0.6);
+}
+.type-caret-blink {
+  animation: type-caret-blink 1.05s steps(1, end) infinite;
+}
+@keyframes type-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .type-caret-blink {
+    animation: none;
+  }
+}
+
 /* Green pill call to action (hero + auth submit) */
 @layer components {
   .cta-green {
@@ -173,7 +198,9 @@
     box-shadow: 0 0 28px rgba(0, 230, 91, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(0, 0, 0, 0.25);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
-  .cta-green:hover:not(:disabled) {
-    box-shadow: 0 0 44px rgba(0, 230, 91, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(0, 0, 0, 0.25);
+  /* Busy: keep full colour while working */
+  .cta-green.is-busy:disabled {
+    opacity: 1;
+    cursor: progress;
   }
 }

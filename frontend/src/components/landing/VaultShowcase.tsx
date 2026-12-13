@@ -61,7 +61,7 @@ export const VaultShowcase: React.FC = () => {
         <span className="hud-label text-brand-400">Inside the vault</span>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-50">Every secret, sealed in its own shape.</h2>
         <p className="mt-4 text-sm leading-relaxed text-slate-400">
-          Cards, logins, notes and files are each encrypted on your device. Drag a model to spin it, click to open it.
+          Cards, logins, notes and files are each encrypted on your device.
         </p>
       </div>
 

@@ -462,7 +462,9 @@ It pretends to be a hacker with full database access (edits items, deletes them,
 
 > ⚠️ The login rate limit is real, so running the security test many times in a row can lock you out for 15 minutes. Restart the backend to reset it during development.
 
-Last results: security ✅ all pass · enterprise ✅ 15/15 · integrity ✅ 20/20 · contract ✅ 4/4 · frontend and backend type-check and build cleanly.
+Last results (13 December 2026, full check in Round 15): security ✅ 31/31 · enterprise ✅ 15/15 · integrity ✅ 20/20 · contract ✅ 4/4 · browser end-to-end ✅ 19/19 · HTTP security probes ✅ 21/21 · crypto unit checks ✅ 13/13 · biometric bypass attempts ✅ all refused · frontend, backend and extension type-check and build cleanly.
+
+Always run the tests against a **separate test database** (set `DATABASE_URL` for both the backend and the test command), never your real one: the integrity test edits the database on purpose to play the attacker.
 
 ---
 
@@ -590,6 +592,9 @@ When you open a saved item, or add/edit one, NexLock now shows it as a **3D mode
 - **Vault home** (`CreateGallery.tsx`): after unlocking, the screen is the four models as big tiles that fill the window (Logins, Cards, Secure notes, Files). Each tile has **View saved …** (with a count) and **New …**; clicking the model also adds one. The add form grows out of the tile. These tile models are decoration only (no hint, clicks go to the tile), set through `three/hintContext.ts`, which stays outside the three.js bundle. Their demo data lives in `three/demo.ts`, shared with the landing page.
 - **Two-column form:** on screens 768 px and wider the add/edit form shows the live model on the left and the fields on the right; on phones the model is a strip above the fields.
 - **Top navigation bar** (`TopNav.tsx`, replaces the old sidebar): the same floating pill as the landing page. Logo on the left; **Vault, All items, Favorites, Security, Settings** centred with the green underline on the current page; on the right a **More** drop-down (Trash, Team Sharing, Emergency Access, Activity Logs, Admin Console; on phones it lists every page) and a white **profile** button (email, session, Settings, Lock vault, Sign out). Items are only added from the home tiles, so the list pages have no add buttons.
+- **Server model on the sign-up card** (`three/Server3D.tsx`): the card is two columns on wide screens (model left, form right, via `AuthShell`'s `aside` prop), as wide as the navigation bar and short enough that the whole form fits without scrolling; on phones it stacks. It shows a server rack with one empty, glowing bay. The new vault floats in front as a drive labelled with the email being typed. While the account is created, the drive lines up with the bay and encrypted packets stream in. Once the server has stored the vault, the drive slides home and its light turns green (about 1 s, skipped with "reduce motion"), then the vault opens. `register(email, password, onCreated)` in `auth.store.ts` waits for that animation.
+- **Server rack on the sign-in card** (`Login.tsx`): the same two-column layout and the same rack as sign-up, in red. The vault drive is already in its bay (labelled with the email being typed); while the vault unlocks its light flickers and packets stream back out of the bay. The "Unlock vault" / "New vault" pills above the cards and the "Drag to spin" hints under the models were removed.
+- **Typed hero headline** (`landing/TypedHeadline.tsx`): "Password security you can verify" types itself out on the landing page, then a green caret keeps blinking after the last letter. The full text is laid out invisibly underneath so nothing shifts, screen readers get the whole line, and with "reduce motion" it appears at once with a steady caret.
 - `frontend/src/utils/passwordStrength.ts`: one shared strength rule. The Security Auditor uses it too, so the padlock colour and the auditor always agree:
   - **Weak:** under 12 characters, or fewer than 3 kinds of character (upper case, lower case, digits, symbols).
   - **Strong:** 16+ characters using all 4 kinds.
@@ -849,6 +854,44 @@ The test database, test files and accounts were deleted afterwards.
 - **Emergency access:** a trustee can see your file items but can't download the files yet.
 - **Files are kept whole in memory** while being encrypted, which is why the limit is 25 MB.
 
+### Round 15: Full check of every feature and security part
+
+Everything was tested again from scratch on a throwaway database, which was deleted afterwards. The web app ran in a real (headless) Chrome against the real backend.
+
+**What was checked and passed:**
+
+| Area | Result |
+|---|---|
+| Sign up, sign out, wrong password refused, sign in again | ✅ |
+| Saving a login, card, secure note and file; listing and opening them; notes decrypt after a fresh sign-in | ✅ |
+| Database holds no readable password, item, file name or file content (checked directly in Postgres) | ✅ |
+| File download is byte-for-byte the original | ✅ |
+| Security Auditor: vault matches its signed commitment; an edited ciphertext in the database is detected | ✅ |
+| Another account can't list, edit, trash, delete or download your items (404) | ✅ |
+| Session is revoked on sign out | ✅ |
+| Backend security suite (input checks, team roles, key rotation, 2FA and refresh-token reuse, …) | ✅ 31/31 |
+| Enterprise suite (teams, emergency access, audit log) | ✅ 15/15 |
+| Integrity suite with a local blockchain (9 kinds of server tampering, rollback, rewritten audit log) | ✅ 20/20 |
+| Smart contract | ✅ 4/4 |
+| Crypto unit checks (AES-GCM binding, legacy migration, RSA key wrapping) | ✅ 13/13 |
+| Biometric login bypass (old exploit, forged and replayed assertions) | ✅ all refused, no session created |
+| Security headers: strict CSP, `frame-ancestors 'none'`, `nosniff`, `no-referrer`, COOP, no `X-Powered-By` | ✅ |
+| Anonymous access to every protected route refused; forged and `alg=none` tokens refused | ✅ |
+| CSRF: requests from another site or with no Origin refused; CORS closed to other sites | ✅ |
+| Oversized requests refused (413); unknown emails get a stable fake salt and a generic error (no account guessing) | ✅ |
+| Login brute force: rate-limited (15 sign-in attempts per 15 minutes per address) | ✅ |
+
+**Bugs found and fixed:**
+- **The sign-in and sign-up forms disappeared while working.** A "Restoring session" screen replaced them whenever sign-in or sign-up was busy. So after a wrong password the email field was wiped, and the new server animations never showed in the real app. That screen now only appears while the saved session is checked at start-up (`isRestoring` in `auth.store.ts`).
+- **Some fonts were blocked on the live site.** The build put small font files inline as `data:` links, which the security policy (fonts only from the site itself) blocks. Fonts are now always separate files (`vite.config.ts`), so the policy stays strict.
+
+**Dependencies:** `npm audit fix` (no breaking upgrades) patched known issues in Express/`qs`, Axios, `follow-redirects` and `form-data`. `react-router-dom` was never used, so it was removed.
+
+**Still open (see section 8):**
+- `ethers` pulls in an old `ws` with a known denial-of-service issue. The fix needs a breaking upgrade. The backend only uses `ws` to talk to its own blockchain RPC, so it is not exposed to users.
+- `zod` has a memory issue with huge inputs. Requests are capped at 1 MB, which limits it. The fix is the next major version.
+- `npm run lint` in `frontend/` fails to start (an ESLint plugin is missing from the install). Type-checking and the build are unaffected.
+
 ---
 
 ## 7. Troubleshooting: common problems and fixes
@@ -890,7 +933,8 @@ The test database, test files and accounts were deleted afterwards.
 8. **Extension, later:** publish it on the Chrome Web Store, so it no longer needs Developer mode. Optionally add saving new passwords from the extension.
 9. **Files, later:** share files with other NexLock users, give emergency contacts access to files, and allow bigger files by encrypting them in pieces.
 10. **Phone approval, later:** push notifications, so the phone alerts you even when NexLock is closed. Test it on a real iPhone and Android phone (it was tested in Chrome only).
-11. **Remember:** this project has not had a professional security audit. Don't store real, important passwords in it yet.
+11. **Upgrade the remaining dependencies** when there's time: `ethers` (for its `ws` issue) and `zod` 4 (both need code changes). Fix the frontend ESLint setup so `npm run lint` runs.
+12. **Remember:** this project has not had a professional security audit. Don't store real, important passwords in it yet.
 
 ---
 

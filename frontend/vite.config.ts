@@ -53,6 +53,9 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), cspMetaPlugin(buildCsp(connectOrigins, { meta: true }))],
     preview: { headers: securityHeaders },
     build: {
+      // Never inline fonts as data: URLs: the CSP allows fonts only from 'self',
+      // so small inlined font files would be blocked and fall back to system fonts
+      assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
       rollupOptions: {
         output: {
           // Libraries change less often than the app: keep them in their own

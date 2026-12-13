@@ -334,13 +334,14 @@ class WebGLBoundary extends Component<{ children: ReactNode }, { failed: boolean
 interface ModelStageProps {
   height: number;
   cameraZ: number;
-  hint: string;
   label: string;
+  /** Colour of the under-glow and side light (defaults to the brand green). */
+  accent?: string;
   children: ReactNode;
 }
 
 /** The canvas, lights and framing shared by every item model. */
-export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, label, children }) => {
+export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, label, accent, children }) => {
   const [webgl] = useState(hasWebGL);
   const interactive = useContext(ModelInteractiveContext);
   useEffect(() => () => void (document.body.style.cursor = ''), []);
@@ -350,7 +351,10 @@ export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, l
     <WebGLBoundary>
       <div className="relative w-full select-none" style={{ height }}>
         {/* Green under-glow, matching the rest of the UI */}
-        <div className="pointer-events-none absolute inset-x-[20%] bottom-4 h-16 rounded-[50%] bg-brand-400/15 blur-2xl" />
+        <div
+          className={`pointer-events-none absolute inset-x-[20%] bottom-4 h-16 rounded-[50%] blur-2xl ${accent ? '' : 'bg-brand-400/15'}`}
+          style={accent ? { backgroundColor: accent, opacity: 0.15 } : undefined}
+        />
         <Canvas
           dpr={[1, 2]}
           camera={{ position: [0, 0, cameraZ], fov: 38 }}
@@ -363,12 +367,9 @@ export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, l
           <StudioEnvironment />
           <ambientLight intensity={0.35} />
           <directionalLight position={[3, 4, 5]} intensity={1.1} />
-          <pointLight position={[-3, -1, 2]} intensity={6} distance={9} color="#00E65B" />
+          <pointLight position={[-3, -1, 2]} intensity={6} distance={9} color={accent ?? '#00E65B'} />
           {children}
         </Canvas>
-        {interactive && <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] uppercase tracking-hud text-slate-500">
-          {hint}
-        </span>}
       </div>
     </WebGLBoundary>
   );

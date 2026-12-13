@@ -31,11 +31,14 @@ interface AuthState {
   isAuthenticated: boolean;
   isLocked: boolean;
   isLoading: boolean;
+  /** Only while the saved session is checked at start-up (not during sign-in or sign-up, so their forms stay on screen). */
+  isRestoring: boolean;
   error: string | null;
 
   initAuth: () => Promise<void>;
   login: (email: string, password: string, code?: string) => Promise<{ requires2Factor?: boolean; success: boolean }>;
-  register: (email: string, password: string) => Promise<boolean>;
+  /** `onCreated` runs once the server has stored the new vault, just before it opens (e.g. a short animation). */
+  register: (email: string, password: string, onCreated?: () => Promise<void>) => Promise<boolean>;
   unlock: (password: string) => Promise<boolean>;
   setSharingKeys: (publicKey: string, privateKeyEnc: string, privateKey: CryptoKey) => void;
   lock: () => void;
@@ -78,12 +81,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
     isAuthenticated: false,
     isLocked: false,
     isLoading: false,
+    isRestoring: false,
     error: null,
 
     clearError: () => set({ error: null }),
 
     initAuth: async () => {
-      set({ isLoading: true, error: null });
+      set({ isRestoring: true, error: null });
       try {
         // /auth/me does not spend a refresh token. If the access token has
         // expired, the API client refreshes once (coordinated across tabs) and retries.
@@ -94,11 +98,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
           protectedSVK,
           isAuthenticated: true,
           isLocked: true, // Need master password to decrypt SVK
-          isLoading: false,
+          isRestoring: false,
         });
       } catch (err: any) {
         // Silently fail if not logged in
-        set({ isLoading: false });
+        set({ isRestoring: false });
       }
     },
 
@@ -153,7 +157,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       }
     },
 
-    register: async (email, password) => {
+    register: async (email, password, onCreated) => {
       set({ isLoading: true, error: null });
       try {
         // 1. Generate client-side salt
@@ -180,6 +184,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
         });
 
         const { user } = regRes.data;
+
+        // Let the sign-up screen finish its "vault stored" animation before switching to the vault
+        if (onCreated) await onCreated().catch(() => undefined);
 
         set({
           user,

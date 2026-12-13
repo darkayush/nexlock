@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { VaultCorridor, HUD_BADGES } from './VaultCorridor.js';
 import { Logo } from '../Logo.js';
+import { TypedHeadline } from './TypedHeadline.js';
 import { VaultShowcase } from './VaultShowcase.js';
 
 interface LandingProps {
@@ -218,16 +219,14 @@ export const Landing: React.FC<LandingProps> = ({ onLogin, onRegister }) => (
               textShadow: '0 4px 40px rgba(0,0,0,0.8)',
             }}
           >
-            Password security
-            <br />
-            you can verify
+            <TypedHeadline lines={['Password security', 'you can verify']} />
           </h1>
           <p className="mx-auto mb-8 mt-5 max-w-[540px] text-[15px] leading-relaxed text-[#B4B4BB] md:text-base">
             NexLock encrypts every password, card, note and file on your device and anchors proof of your vault on Ethereum, so no one,
             including our server, can read it or quietly change it.
           </p>
           <button onClick={onRegister} className="cta-green pointer-events-auto">
-            Create your vault
+            <span>Create your vault</span>
           </button>
 
           {/* What you get, as a row of pills */}
