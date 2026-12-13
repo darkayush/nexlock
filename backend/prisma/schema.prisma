@@ -10,15 +10,15 @@ generator client {
 model User {
   id                 String               @id @default(uuid())
   email              String               @unique
-  passwordHash       String               // Stored Hash = Argon2(AH)
-  userSalt           String               // Salt for client-side Argon2 derivation
-  protectedSVK       String               // Client-side encrypted Symmetric Vault Key (AES-256-GCM)
-  publicKey          String?              // Base64 public key (asymmetric exchange)
-  privateKeyEnc      String?              // Base64 private key encrypted with EK (asymmetric exchange)
-  recoveryHash       String?              // Argon2 hash of recovery key phrase
-  twoFactorSecret    String?              // TOTP secret key
+  passwordHash       String // Stored Hash = Argon2(AH)
+  userSalt           String // Salt for client-side Argon2 derivation
+  protectedSVK       String // Client-side encrypted Symmetric Vault Key (AES-256-GCM)
+  publicKey          String? // Base64 public key (asymmetric exchange)
+  privateKeyEnc      String? // Base64 private key encrypted with EK (asymmetric exchange)
+  recoveryHash       String? // Argon2 hash of recovery key phrase
+  twoFactorSecret    String? // TOTP secret key
   isTwoFactorEnabled Boolean              @default(false)
-  lastTotpStep       Int?                 // Last accepted TOTP time step (blocks code replay)
+  lastTotpStep       Int? // Last accepted TOTP time step (blocks code replay)
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   vaultItems         VaultItem[]
@@ -29,6 +29,8 @@ model User {
   trusteeEmergency   EmergencyAccess[]    @relation("TrusteeEmergency")
   activityLogs       ActivityLog[]
   vaultCommitments   VaultCommitment[]
+  approvalDevice     ApprovalDevice?
+  approvalRequests   ApprovalRequest[]
 }
 
 enum VaultItemType {
@@ -41,11 +43,11 @@ model VaultItem {
   id            String        @id @default(uuid())
   userId        String
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  orgId         String?       // Optional: belongs to an organization/team vault
+  orgId         String? // Optional: belongs to an organization/team vault
   organization  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
   type          VaultItemType
-  name          String        // Encrypted name (JSON string of {ciphertext, iv})
-  encryptedData String        // Encrypted JSON data details
+  name          String // Encrypted name (JSON string of {ciphertext, iv})
+  encryptedData String // Encrypted JSON data details
   favorite      Boolean       @default(false)
   isTrash       Boolean       @default(false)
   createdAt     DateTime      @default(now())
@@ -68,7 +70,7 @@ model WebAuthnCredential {
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   credentialId String   @unique
-  publicKey    String   // Base64 encoded public key
+  publicKey    String // Base64 encoded public key
   counter      Int      @default(0)
   createdAt    DateTime @default(now())
 }
@@ -87,8 +89,8 @@ model OrganizationMember {
   organization    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   userId          String
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role            String       // "OWNER", "ADMIN", "MEMBER"
-  encryptedOrgKey String       // Organization Symmetric Key encrypted with the user's public key
+  role            String // "OWNER", "ADMIN", "MEMBER"
+  encryptedOrgKey String // Organization Symmetric Key encrypted with the user's public key
   createdAt       DateTime     @default(now())
 }
 
@@ -99,9 +101,9 @@ model EmergencyAccess {
   trusteeId    String
   trustee      User      @relation("TrusteeEmergency", fields: [trusteeId], references: [id], onDelete: Cascade)
   waitHours    Int       @default(24)
-  status       String    // "PENDING", "APPROVED", "REQUESTED", "REVOKED"
+  status       String // "PENDING", "APPROVED", "REQUESTED", "REVOKED"
   requestedAt  DateTime?
-  encryptedSVK String?   // Grantor's SVK encrypted with trustee's public key
+  encryptedSVK String? // Grantor's SVK encrypted with trustee's public key
   createdAt    DateTime  @default(now())
 }
 
@@ -109,8 +111,8 @@ model ActivityLog {
   id        String   @id @default(uuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  action    String   // e.g. "LOGIN", "ITEM_DECRYPT", "ORG_CREATE"
-  details   String?  // Meta details (User-Agent, IP, etc.)
+  action    String // e.g. "LOGIN", "ITEM_DECRYPT", "ORG_CREATE"
+  details   String? // Meta details (User-Agent, IP, etc.)
   createdAt DateTime @default(now())
   // Per-user hash chain: hash = sha256(prevHash | chainSeq | userId | action | details | createdAt).
   // Null for entries written before the chain existed.
@@ -139,14 +141,14 @@ model VaultCommitment {
 // One global Merkle tree per epoch, whose root is anchored on Ethereum
 model AnchorEpoch {
   id          String       @id @default(uuid())
-  epoch       Int          // Matches the NexLockAnchor contract's epoch number
-  root        String       // 0x-prefixed hex
+  epoch       Int // Matches the NexLockAnchor contract's epoch number
+  root        String // 0x-prefixed hex
   leafCount   Int
   chainId     Int
   contract    String
   txHash      String?
   blockNumber Int?
-  status      String       // "PENDING", "ANCHORED", "FAILED"
+  status      String // "PENDING", "ANCHORED", "FAILED"
   error       String?
   createdAt   DateTime     @default(now())
   anchoredAt  DateTime?
@@ -157,13 +159,13 @@ model AnchorEpoch {
 }
 
 model AnchorLeaf {
-  id     String      @id @default(uuid())
+  id      String      @id @default(uuid())
   epochId String
   anchor  AnchorEpoch @relation(fields: [epochId], references: [id], onDelete: Cascade)
-  index  Int         // Position in the sorted leaf list
-  userId String
-  kind   String      // "vault" or "audit"
-  data   String      // Exact leaf preimage (see integrity/leaves.ts)
+  index   Int // Position in the sorted leaf list
+  userId  String
+  kind    String // "vault" or "audit"
+  data    String // Exact leaf preimage (see integrity/leaves.ts)
 
   @@unique([epochId, index])
   @@index([userId, epochId])
@@ -176,4 +178,40 @@ model WebAuthnChallenge {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+// Phone approval: the one device (usually the user's phone, running the web app)
+// that holds the RSA private key needed to open "protected" login passwords.
+model ApprovalDevice {
+  id           String            @id @default(uuid())
+  userId       String            @unique
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  publicKey    String // Base64 SPKI, RSA-OAEP 3072
+  recoveryBlob String // Private key encrypted with the one-time recovery code
+  createdAt    DateTime          @default(now())
+  lastSeenAt   DateTime          @default(now())
+  requests     ApprovalRequest[]
+}
+
+// A single "may I open this protected password?" request from another device.
+// The server only relays it: it never sees the password or the key that opens it.
+model ApprovalRequest {
+  id                 String         @id @default(uuid())
+  userId             String
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId           String
+  device             ApprovalDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  itemId             String
+  site               String // Site the requester wants to fill (shown on the phone)
+  requesterName      String // e.g. "NexLock extension · Chrome on macOS"
+  requesterKey       String // Requester's ephemeral ECDH P-256 public key (base64 raw)
+  requesterSessionId String // Only the session that asked can read the answer
+  status             String         @default("pending") // pending | approved | completed (answer read) | denied | expired
+  response           String? // Item key encrypted for the requester; cleared after first read
+  createdAt          DateTime       @default(now())
+  expiresAt          DateTime
+
+  @@index([userId, status])
+  @@index([deviceId, status])
 }

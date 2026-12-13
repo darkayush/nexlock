@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.routes.js';
 import vaultRoutes from './routes/vault.routes.js';
 import enterpriseRoutes from './routes/enterprise.routes.js';
+import approvalRoutes from './routes/approval.routes.js';
 import integrityRoutes from './integrity/integrity.routes.js';
 import { startAnchorScheduler } from './integrity/anchor.service.js';
 import { isExtensionClient } from './utils/validation.js';
@@ -105,6 +106,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/enterprise', enterpriseRoutes);
+app.use('/api/approvals', approvalRoutes);
 app.use('/api/integrity', integrityRoutes);
 
 // Health check
