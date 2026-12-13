@@ -887,6 +887,8 @@ Everything was tested again from scratch on a throwaway database, which was dele
 
 **Card model no longer clipped:** in the narrow model column of the add/edit form, the spinning card's corners went past the edge. The model stage now moves the camera back when the space is narrow (`fitRadius` in `three/shared.tsx`), so the card stays fully in view at any width.
 
+**No more flicker on phones:** on a phone the landing and sign-in pages blinked: the nav bar and the headline disappeared in turn. The filing-cabinet corridor made about 130 separate 3D layers (every drawer, plus open drawers pushed out), the floating papers were animated with a blur filter, and the nav and pills blurred everything behind them. Phone GPUs run out of layer memory and drop layers, which shows as flicker. On screens under 768px the corridor is now drawn flat inside each wall (1 3D layer instead of 129), the papers have no blur, and the nav, pills and cards use a solid background instead of a backdrop blur (`landing/VaultCorridor.tsx`, `Landing.tsx`, `AuthShell.tsx`, `index.css`). Computers keep the full effect.
+
 **Dependencies:** `npm audit fix` (no breaking upgrades) patched known issues in Express/`qs`, Axios, `follow-redirects` and `form-data`. `react-router-dom` was never used, so it was removed.
 
 **Still open (see section 8):**

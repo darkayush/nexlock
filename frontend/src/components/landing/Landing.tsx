@@ -104,10 +104,10 @@ const LandingNav: React.FC<LandingProps> = ({ onLogin, onRegister }) => {
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4 sm:pt-4 md:px-8">
       <nav
-        className={`mx-auto grid max-w-[1180px] grid-cols-[1fr_auto_1fr] items-center rounded-full border py-2 pl-4 pr-2 sm:py-2.5 sm:pl-6 sm:pr-3 backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-300 md:pl-7 ${
+        className={`mx-auto grid max-w-[1180px] grid-cols-[1fr_auto_1fr] items-center rounded-full border py-2 pl-4 pr-2 sm:py-2.5 sm:pl-6 sm:pr-3 md:backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-300 md:pl-7 ${
           scrolled
             ? 'border-white/[0.14] bg-[#0E100F]/90 shadow-[0_12px_40px_rgba(0,0,0,0.65)]'
-            : 'border-white/10 bg-[#161817]/75 shadow-[0_10px_40px_rgba(0,0,0,0.5)]'
+            : 'border-white/10 bg-[#161817]/95 shadow-[0_10px_40px_rgba(0,0,0,0.5)] md:bg-[#161817]/75'
         }`}
       >
         <a href="#top" className="flex items-center justify-self-start">
@@ -161,7 +161,7 @@ const LandingNav: React.FC<LandingProps> = ({ onLogin, onRegister }) => {
       {/* Phone menu: same links, same "you are here" highlight */}
       <div
         id="landing-mobile-menu"
-        className={`mx-auto mt-2 max-w-[1180px] origin-top overflow-hidden rounded-3xl border border-white/[0.12] bg-[#0E100F]/95 shadow-[0_20px_50px_rgba(0,0,0,0.7)] backdrop-blur-md transition-all duration-200 md:hidden ${
+        className={`mx-auto mt-2 max-w-[1180px] origin-top overflow-hidden rounded-3xl border border-white/[0.12] bg-[#0E100F]/95 shadow-[0_20px_50px_rgba(0,0,0,0.7)] md:backdrop-blur-md transition-all duration-200 md:hidden ${
           menuOpen ? 'scale-y-100 opacity-100' : 'pointer-events-none scale-y-95 opacity-0'
         }`}
         aria-hidden={!menuOpen}
