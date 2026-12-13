@@ -885,6 +885,8 @@ Everything was tested again from scratch on a throwaway database, which was dele
 - **The sign-in and sign-up forms disappeared while working.** A "Restoring session" screen replaced them whenever sign-in or sign-up was busy. So after a wrong password the email field was wiped, and the new server animations never showed in the real app. That screen now only appears while the saved session is checked at start-up (`isRestoring` in `auth.store.ts`).
 - **Some fonts were blocked on the live site.** The build put small font files inline as `data:` links, which the security policy (fonts only from the site itself) blocks. Fonts are now always separate files (`vite.config.ts`), so the policy stays strict.
 
+**Card model no longer clipped:** in the narrow model column of the add/edit form, the spinning card's corners went past the edge. The model stage now moves the camera back when the space is narrow (`fitRadius` in `three/shared.tsx`), so the card stays fully in view at any width.
+
 **Dependencies:** `npm audit fix` (no breaking upgrades) patched known issues in Express/`qs`, Axios, `follow-redirects` and `form-data`. `react-router-dom` was never used, so it was removed.
 
 **Still open (see section 8):**

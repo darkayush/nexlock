@@ -331,17 +331,37 @@ class WebGLBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+/**
+ * Pulls the camera back when the canvas is too narrow, so a model spinning
+ * within `radius` of the centre never leaves the frame.
+ */
+const FitCamera: React.FC<{ baseZ: number; radius: number }> = ({ baseZ, radius }) => {
+  const { camera, size } = useThree();
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    if (!size.width || !size.height) return;
+    // Half-width of the view at distance 1; a circle of `radius` in the spin plane
+    // stays inside it when the camera is at least this far away
+    const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * (size.width / size.height);
+    cam.position.z = Math.max(baseZ, radius * Math.sqrt(1 + 1 / (t * t)));
+    cam.updateProjectionMatrix();
+  }, [camera, size.width, size.height, baseZ, radius]);
+  return null;
+};
+
 interface ModelStageProps {
   height: number;
   cameraZ: number;
   label: string;
+  /** Model's reach from the centre while it spins; the camera backs off to keep it in view. */
+  fitRadius?: number;
   /** Colour of the under-glow and side light (defaults to the brand green). */
   accent?: string;
   children: ReactNode;
 }
 
 /** The canvas, lights and framing shared by every item model. */
-export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, label, accent, children }) => {
+export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, label, fitRadius, accent, children }) => {
   const [webgl] = useState(hasWebGL);
   const interactive = useContext(ModelInteractiveContext);
   useEffect(() => () => void (document.body.style.cursor = ''), []);
@@ -364,6 +384,7 @@ export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, label, 
           // R3F turns pointer events back on for its canvas; switch them off for decoration
           style={interactive ? undefined : { pointerEvents: 'none' }}
         >
+          {fitRadius && <FitCamera baseZ={cameraZ} radius={fitRadius} />}
           <StudioEnvironment />
           <ambientLight intensity={0.35} />
           <directionalLight position={[3, 4, 5]} intensity={1.1} />
