@@ -16,7 +16,7 @@ import {
    variant="backdrop" is a dimmed version, for the auth screens.
    ------------------------------------------------------------------------ */
 
-export const HUD_BADGES = ['Zero-knowledge vault', 'On-chain integrity', 'Phishing-aware autofill', 'Team key isolation'];
+export const HUD_BADGES = ['Zero-knowledge vault', 'Encrypted files', 'On-chain integrity', 'Phishing-aware autofill', 'Team key isolation'];
 
 // Deterministic PRNG so the scene is identical on every render
 const seeded = (seed: number) => () => {

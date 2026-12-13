@@ -6,7 +6,7 @@ import { api } from '../utils/api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import QRCode from 'qrcode';
 import { deriveMasterKey, deriveAH, arrayBufferToBase64 } from '../utils/crypto.js';
-import { ShieldCheck, ShieldAlert, Shield, Laptop, Trash2, Key, Loader2, Fingerprint, Download } from 'lucide-react';
+import { ShieldCheck, ShieldAlert, Laptop, Trash2, Key, Loader2, Fingerprint, Download } from 'lucide-react';
 
 interface Session {
   id: string;
@@ -16,6 +16,24 @@ interface Session {
   createdAt: string;
   isCurrent: boolean;
 }
+
+/** "Mozilla/5.0 (Macintosh; …) Chrome/…" -> "Chrome on macOS". */
+const describeDevice = (ua: string) => {
+  const browser = /Edg\//.test(ua) ? 'Edge'
+    : /OPR\//.test(ua) ? 'Opera'
+    : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome'
+    : /Safari\//.test(ua) ? 'Safari'
+    : '';
+  const os = /iPhone|iPad/.test(ua) ? 'iOS'
+    : /Android/.test(ua) ? 'Android'
+    : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /Windows/.test(ua) ? 'Windows'
+    : /Linux/.test(ua) ? 'Linux'
+    : '';
+  if (browser && os) return `${browser} on ${os}`;
+  return browser || os || 'Unknown device';
+};
 
 export const SettingsView: React.FC = () => {
   const { user } = useAuthStore();
@@ -206,16 +224,11 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 overflow-y-auto bg-slate-900/10 h-full max-w-4xl select-none">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-brand-500/10 border border-brand-500/30 flex items-center justify-center text-brand-400">
-          <Shield className="w-6 h-6" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-slate-100">Settings</h2>
-          <p className="text-xs text-slate-400">Configure security settings, two-factor authentication, and active sessions.</p>
-        </div>
+    <div className="flex-1 min-w-0 page-x py-4 sm:py-6 md:py-8 space-y-6 overflow-y-auto bg-slate-900/10 h-full select-none">
+      {/* Header, styled like the other full-page views */}
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-white font-display">Settings</h1>
+        <p className="text-slate-400 text-sm mt-1">Two-factor, phone approval, biometrics, sessions and backups.</p>
       </div>
 
       {mfaSuccess && (
@@ -232,7 +245,8 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+      {/* Cards flow into balanced columns, so short cards leave no gaps */}
+      <div className="columns-1 lg:columns-2 gap-6 [&>*]:break-inside-avoid [&>*]:mb-6">
         {/* Two-Factor Section */}
         <div className="glass-card p-6 space-y-5">
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider border-b border-white/5 pb-2">
@@ -240,27 +254,28 @@ export const SettingsView: React.FC = () => {
           </h3>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-semibold text-slate-200">Authenticator App</span>
-                <p className="text-[10px] text-slate-500 max-w-[200px]">Protect your account with an MFA code generator.</p>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-slate-200">Authenticator App</span>
+                  <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full ${
+                    is2FAEnabled ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5' : 'text-slate-400 border-white/5 bg-slate-900/30'
+                  }`}>
+                    {is2FAEnabled ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">A 6-digit code from an authenticator app at every sign-in.</p>
               </div>
-              <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full ${
-                is2FAEnabled ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5' : 'text-slate-400 border-white/5 bg-slate-900/30'
-              }`}>
-                {is2FAEnabled ? 'ACTIVE' : 'INACTIVE'}
-              </span>
+              {setupStep === 'idle' && !is2FAEnabled && (
+                <button
+                  onClick={handleSetup2FA}
+                  disabled={loading2fa}
+                  className="shrink-0 glass-button px-4 py-2 text-xs font-semibold"
+                >
+                  {loading2fa ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Set up'}
+                </button>
+              )}
             </div>
-
-            {setupStep === 'idle' && !is2FAEnabled && (
-              <button
-                onClick={handleSetup2FA}
-                disabled={loading2fa}
-                className="w-full glass-button py-2 text-xs font-semibold"
-              >
-                {loading2fa ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Set Up Two-Factor'}
-              </button>
-            )}
 
             {setupStep === 'qrcode' && (
               <div className="bg-slate-950/40 p-4 border border-white/5 rounded-xl space-y-4 text-center">
@@ -337,8 +352,6 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        <PhoneApprovalCard />
-
         {/* Sessions Section */}
         <div className="glass-card p-6 space-y-5">
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider border-b border-white/5 pb-2 flex justify-between items-center">
@@ -370,7 +383,8 @@ export const SettingsView: React.FC = () => {
                     <Laptop className={`w-4 h-4 mt-0.5 shrink-0 ${sess.isCurrent ? 'text-brand-400' : 'text-slate-500'}`} />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-200 truncate" title={sess.deviceName}>
-                        {sess.deviceName.split(' ')[0]} / {sess.ipAddress}
+                        {describeDevice(sess.deviceName)}
+                        <span className="font-normal text-slate-500"> · {sess.ipAddress === '::1' || sess.ipAddress === '127.0.0.1' ? 'localhost' : sess.ipAddress}</span>
                       </p>
                       <p className="text-[9px] text-slate-500 mt-0.5">
                         {sess.isCurrent ? 'Current Session' : `Active: ${new Date(sess.lastActive).toLocaleDateString()}`}
@@ -395,46 +409,40 @@ export const SettingsView: React.FC = () => {
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider border-b border-white/5 pb-2 flex justify-between items-center">
             <span>Biometric Credentials</span>
           </h3>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-semibold text-slate-200">Touch ID / Face ID</span>
-                <p className="text-[10px] text-slate-500 max-w-[200px]">Unlock your vault securely using hardware biometrics.</p>
-              </div>
-              <Fingerprint className="w-5 h-5 text-brand-400" />
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-slate-200">Touch ID / Face ID</span>
+              <p className="text-xs text-slate-500 mt-0.5">Unlock your vault with this device's biometrics.</p>
             </div>
-
             <button
               onClick={handleRegisterBiometrics}
               disabled={registeringBio}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-brand-500/10 border border-brand-500/20 text-xs font-semibold text-brand-400 rounded-xl hover:bg-brand-500 hover:text-white transition-all disabled:opacity-50"
+              className="shrink-0 flex items-center justify-center gap-2 py-2 px-4 bg-brand-500/10 border border-brand-500/20 text-xs font-semibold text-brand-400 rounded-xl hover:bg-brand-500 hover:text-white transition-all disabled:opacity-50"
             >
               {registeringBio ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
-              <span>Register Biometrics</span>
+              <span>Register</span>
             </button>
           </div>
         </div>
+
+        <PhoneApprovalCard />
 
         {/* Secure Backup & Recovery Card */}
         <div className="glass-card p-6 space-y-5">
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider border-b border-white/5 pb-2 flex justify-between items-center">
             <span>Vault Backup & Recovery</span>
           </h3>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-semibold text-slate-200">Encrypted JSON Backup</span>
-                <p className="text-[10px] text-slate-500 max-w-[200px]">Download a zero-knowledge encrypted local copy of your passwords.</p>
-              </div>
-              <Download className="w-5 h-5 text-slate-300" />
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-slate-200">Encrypted JSON Backup</span>
+              <p className="text-xs text-slate-500 mt-0.5">Download an encrypted copy of your vault. Only your master password opens it.</p>
             </div>
-
             <button
               onClick={handleExportBackup}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-white/[0.04] border border-white/10 text-xs font-semibold text-slate-300 rounded-xl hover:bg-white/[0.08] hover:text-white transition-all"
+              className="shrink-0 flex items-center justify-center gap-2 py-2 px-4 bg-white/[0.04] border border-white/10 text-xs font-semibold text-slate-300 rounded-xl hover:bg-white/[0.08] hover:text-white transition-all"
             >
               <Download className="w-4 h-4" />
-              <span>Export Secure Backup</span>
+              <span>Export</span>
             </button>
           </div>
         </div>

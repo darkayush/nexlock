@@ -2,7 +2,7 @@ import React from 'react';
 import { isWeakPassword } from '../utils/passwordStrength.js';
 import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem } from '../store/vault.store.js';
-import { ShieldCheck, Key, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Key, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { IntegrityPanel } from './IntegrityPanel.js';
 import { isProtectedLogin } from '../store/approval.store.js';
 
@@ -54,16 +54,11 @@ export const SecurityDashboard: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 overflow-y-auto bg-slate-900/10 h-full">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-brand-500/10 border border-brand-500/30 flex items-center justify-center text-brand-400">
-          <ShieldCheck className="w-6 h-6" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-slate-100">Security Auditor</h2>
-          <p className="text-xs text-slate-400">In-memory cryptographic assessment of your credentials.</p>
-        </div>
+    <div className="flex-1 min-w-0 page-x py-4 sm:py-6 md:py-8 space-y-6 md:space-y-8 overflow-y-auto bg-slate-900/10 h-full">
+      {/* Header, styled like the other full-page views */}
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-white font-display">Security Auditor</h1>
+        <p className="text-slate-400 text-sm mt-1">Checks your passwords and your vault's integrity, entirely on this device.</p>
       </div>
 
       <IntegrityPanel />

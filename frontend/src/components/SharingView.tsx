@@ -171,7 +171,7 @@ export const SharingView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 min-w-0 flex flex-col h-full bg-slate-950/20 backdrop-blur-md p-4 sm:p-6 md:p-8 overflow-y-auto">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-slate-950/20 backdrop-blur-md page-x py-4 sm:py-6 md:py-8 overflow-y-auto">
       {/* Title */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-white font-display">Team Sharing</h1>

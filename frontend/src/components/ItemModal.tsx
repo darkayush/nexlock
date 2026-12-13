@@ -7,25 +7,47 @@ import { X, Eye, EyeOff, Sparkles, Loader2, Smartphone, Upload, Paperclip } from
 import { uploadFile, getFilesInfo, type FilesInfo } from '../utils/fileTransfer.js';
 import { formatBytes } from '../utils/fileCrypto.js';
 import { motion, AnimatePresence } from 'framer-motion';
+import type { CardField } from './three/cardFaces.js';
+import type { LockField } from './three/Lock3D.js';
+import type { NoteField } from './three/Note3D.js';
+import type { FileField } from './three/File3D.js';
 
 // three.js is loaded only when a 3D preview is actually shown
 const Card3D = lazy(() => import('./three/Card3D.js'));
 const Lock3D = lazy(() => import('./three/Lock3D.js'));
 const Note3D = lazy(() => import('./three/Note3D.js'));
+const File3D = lazy(() => import('./three/File3D.js'));
 
 interface ItemModalProps {
   isOpen: boolean;
   onClose: () => void;
   editItem: DecryptedItem | null;
   defaultType?: VaultItemType;
+  /** Screen rectangle the dialog grows out of (e.g. the tile that was clicked). */
+  origin?: DOMRect | null;
 }
+
+// Two columns (model left, fields right) from this width up
+const WIDE_QUERY = '(min-width: 768px)';
+const useWide = () => {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(WIDE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE_QUERY);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+};
 
 export const ItemModal: React.FC<ItemModalProps> = ({
   isOpen,
   onClose,
   editItem,
   defaultType = 'LOGIN',
+  origin = null,
 }) => {
+  const wide = useWide();
   const { createItem, updateItem } = useVaultStore();
   const approverDevice = useApprovalStore(state => state.device);
 
@@ -50,7 +72,35 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [cardNumber, setCardNumber] = useState('');
   const [expiration, setExpiration] = useState('');
   const [cvc, setCvc] = useState('');
-  const [cvcFocused, setCvcFocused] = useState(false);
+  // Which card field is being typed in, so the 3D card can follow along
+  const [cardFocus, setCardFocus] = useState<CardField | null>(null);
+  const focusCard = (f: CardField) => ({
+    onFocus: () => setCardFocus(f),
+    onBlur: () => setCardFocus(cur => (cur === f ? null : cur)),
+  });
+  // Same for the login padlock
+  const [lockFocus, setLockFocus] = useState<LockField | null>(null);
+  const focusLock = (f: LockField) => ({
+    onFocus: () => setLockFocus(f),
+    onBlur: () => setLockFocus(cur => (cur === f ? null : cur)),
+  });
+  // And the secure note's paper sheet
+  const [noteFocus, setNoteFocus] = useState<NoteField | null>(null);
+  const focusNote = (f: NoteField) => ({
+    onFocus: () => setNoteFocus(f),
+    onBlur: () => setNoteFocus(cur => (cur === f ? null : cur)),
+  });
+  // And the file folder: naming it, or hovering/dragging over the drop zone
+  const [fileFocus, setFileFocus] = useState<FileField | null>(null);
+  const focusFile = (f: FileField) => ({
+    onFocus: () => setFileFocus(f),
+    onBlur: () => setFileFocus(cur => (cur === f ? null : cur)),
+  });
+  const leaveDropZone = (e: React.MouseEvent | React.DragEvent) => {
+    // Ignore moves onto the zone's own children
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setFileFocus(cur => (cur === 'file' ? null : cur));
+  };
 
   // File Specific (the file is encrypted in the browser before upload)
   const [file, setFile] = useState<File | null>(null);
@@ -202,18 +252,66 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     }
   };
 
+  // The live 3D model for the chosen type, shown beside the fields
+  const modelH = wide ? 400 : 190;
+  const preview =
+    type === 'LOGIN' ? (
+      <Lock3D height={modelH} title={name} url={url} username={username} password={password} open={showPassword} focus={lockFocus} />
+    ) : type === 'CARD' ? (
+      <Card3D
+        height={modelH}
+        title={name}
+        cardholder={cardholder}
+        number={cardNumber}
+        expiration={expiration}
+        cvc={cvc}
+        revealNumber
+        revealCvc={false}
+        showBack={cardFocus === 'cvc'}
+        focus={cardFocus}
+      />
+    ) : type === 'NOTE' ? (
+      <Note3D height={modelH} title={name} body={notes} focus={noteFocus} />
+    ) : (
+      <File3D
+        height={modelH}
+        title={name}
+        fileName={editItem ? editItem.data.fileName || '' : file?.name || ''}
+        size={editItem ? editItem.data.size || 0 : file?.size || 0}
+        mimeType={editItem ? editItem.data.mimeType || '' : file?.type || ''}
+        sha256={editItem ? editItem.data.sha256 || '' : ''}
+        focus={fileFocus}
+      />
+    );
+
+  // Grow out of the clicked tile (and shrink back into it on close)
+  const from = origin
+    ? {
+        x: origin.left + origin.width / 2 - window.innerWidth / 2,
+        y: origin.top + origin.height / 2 - window.innerHeight / 2,
+        scale: Math.min(0.9, Math.max(0.2, origin.width / Math.min(window.innerWidth, 1024))),
+      }
+    : { x: 0, y: wide ? 0 : 40, scale: 0.95 };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
+    <motion.div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+    >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="w-full max-w-lg glass-card !rounded-b-none sm:!rounded-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden"
+        initial={{ opacity: 0, ...from }}
+        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+        exit={{ opacity: 0, ...from }}
+        transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+        className="w-full max-w-lg md:max-w-5xl glass-card !rounded-b-none sm:!rounded-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden"
       >
         {/* Header */}
         <div className="p-5 border-b border-white/5 flex justify-between items-center bg-slate-950/20">
           <h3 className="text-lg font-bold text-slate-100">
-            {editItem ? `Edit ${editItem.name}` : 'Add Vault Item'}
+            {editItem ? `Edit ${editItem.name}` : `New ${{ LOGIN: 'login', CARD: 'card', NOTE: 'secure note', FILE: 'file' }[type]}`}
           </h3>
           <button
             onClick={onClose}
@@ -223,8 +321,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+        {/* Live 3D model: left column on wide screens, a strip on top on phones */}
+        <div className="shrink-0 md:w-[44%] flex flex-col justify-center border-b md:border-b-0 md:border-r border-white/5 bg-slate-950/30 md:px-4">
+          <Suspense fallback={<div style={{ height: modelH }} />}>{preview}</Suspense>
+          <p className="hidden md:block text-center text-[11px] text-slate-500 pb-5 -mt-1">
+            Live preview · encrypted on this device before it is saved
+          </p>
+        </div>
+
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <form onSubmit={handleSubmit} className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {error && (
             <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm rounded-xl py-3 px-4">
               {error}
@@ -270,6 +377,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               className="glass-input text-sm"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              {...(type === 'CARD' ? focusCard('title') : type === 'LOGIN' ? focusLock('site') : type === 'NOTE' ? focusNote('title') : type === 'FILE' ? focusFile('title') : {})}
               required
               disabled={isLoading}
             />
@@ -278,10 +386,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           {/* LOGIN fields */}
           {type === 'LOGIN' && (
             <div className="space-y-4">
-              {/* Live 3D padlock: strength glow updates as you type, opens while the password is shown */}
-              <Suspense fallback={<div className="h-[210px]" />}>
-                <Lock3D height={210} title={name} url={url} username={username} password={password} open={showPassword} />
-              </Suspense>
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                   Username or Email
@@ -292,6 +396,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   className="glass-input text-sm"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  {...focusLock('username')}
                   disabled={isLoading}
                 />
               </div>
@@ -308,6 +413,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       className="glass-input pr-10 text-sm font-mono tracking-wider"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      {...focusLock('password')}
                       disabled={isLoading}
                     />
                     <button
@@ -383,6 +489,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   className="glass-input text-sm"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
+                  {...focusLock('site')}
                   disabled={isLoading}
                 />
               </div>
@@ -392,20 +499,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           {/* CARD fields */}
           {type === 'CARD' && (
             <div className="space-y-4">
-              {/* Live 3D preview: flips to the back while the CVC field is focused */}
-              <Suspense fallback={<div className="h-[210px]" />}>
-                <Card3D
-                  height={210}
-                  title={name}
-                  cardholder={cardholder}
-                  number={cardNumber}
-                  expiration={expiration}
-                  cvc={cvc}
-                  revealNumber
-                  revealCvc={false}
-                  showBack={cvcFocused}
-                />
-              </Suspense>
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                   Cardholder Name
@@ -416,6 +509,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   className="glass-input text-sm"
                   value={cardholder}
                   onChange={(e) => setCardholder(e.target.value)}
+                  {...focusCard('holder')}
                   disabled={isLoading}
                 />
               </div>
@@ -431,6 +525,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   className="glass-input text-sm font-mono tracking-wider"
                   value={cardNumber}
                   onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').replace(/(\d{4})/g, '$1 ').trim())}
+                  {...focusCard('number')}
                   disabled={isLoading}
                 />
               </div>
@@ -453,6 +548,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       }
                       setExpiration(val);
                     }}
+                    {...focusCard('expiry')}
                     disabled={isLoading}
                   />
                 </div>
@@ -468,8 +564,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     className="glass-input text-sm font-mono text-center"
                     value={cvc}
                     onChange={(e) => setCvc(e.target.value.replace(/\D/g, ''))}
-                    onFocus={() => setCvcFocused(true)}
-                    onBlur={() => setCvcFocused(false)}
+                    {...focusCard('cvc')}
                     disabled={isLoading}
                   />
                 </div>
@@ -491,8 +586,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 <label
                   className="flex flex-col items-center justify-center gap-2 border border-dashed border-white/15 hover:border-brand-500/50 rounded-xl p-6 cursor-pointer text-center transition-colors"
                   onDragOver={e => e.preventDefault()}
+                  onDragEnter={() => setFileFocus('file')}
+                  onDragLeave={leaveDropZone}
+                  onMouseEnter={() => setFileFocus('file')}
+                  onMouseLeave={leaveDropZone}
                   onDrop={e => {
                     e.preventDefault();
+                    setFileFocus(null);
                     pickFile(e.dataTransfer.files?.[0] ?? null);
                   }}
                 >
@@ -513,6 +613,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     className="sr-only"
                     data-testid="file-input"
                     onChange={e => pickFile(e.target.files?.[0] ?? null)}
+                    {...focusFile('file')}
                     disabled={isLoading}
                   />
                 </label>
@@ -523,13 +624,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               )}
             </div>
-          )}
-
-          {/* Live 3D paper stack for secure notes */}
-          {type === 'NOTE' && (
-            <Suspense fallback={<div className="h-[230px]" />}>
-              <Note3D height={230} title={name} body={notes} />
-            </Suspense>
           )}
 
           {/* Notes (Common to all, but displays larger for NOTE type) */}
@@ -543,6 +637,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               className="w-full bg-slate-900/50 border border-white/5 rounded-xl p-3 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/50 transition-all resize-none"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              {...(type === 'NOTE' ? focusNote('body') : {})}
               disabled={isLoading}
             />
           </div>
@@ -565,6 +660,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             </label>
           </div>
         </form>
+        </div>
 
         {/* Footer Actions */}
         <div className="p-4 border-t border-white/5 flex justify-end gap-3 bg-slate-950/20">
@@ -594,6 +690,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           </button>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
-};
+};;

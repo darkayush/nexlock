@@ -7,15 +7,15 @@ import { Register } from './components/Register.js';
 import { LockScreen } from './components/LockScreen.js';
 import { Landing } from './components/landing/Landing.js';
 import { Logo } from './components/Logo.js';
-import { Sidebar } from './components/Sidebar.js';
-import type { SidebarTab } from './components/Sidebar.js';
+import { TopNav, type AppTab } from './components/TopNav.js';
+import { CreateGallery } from './components/CreateGallery.js';
 import { VaultList } from './components/VaultList.js';
 import { DetailView } from './components/DetailView.js';
 import { ItemModal } from './components/ItemModal.js';
 import { ApprovalWatcher, ApprovalAskDialog } from './components/PhoneApproval.js';
 import { useApprovalStore } from './store/approval.store.js';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.js';
-import { Loader2, Menu, Plus } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 
 // The tool tabs are loaded only when first opened. This keeps the first
@@ -28,24 +28,10 @@ const EmergencyView = lazy(() => import('./components/EmergencyView.js').then(m 
 const AuditLogsView = lazy(() => import('./components/AuditLogsView.js').then(m => ({ default: m.AuditLogsView })));
 const AdminConsole = lazy(() => import('./components/AdminConsole.js').then(m => ({ default: m.AdminConsole })));
 
-const TOOL_TABS: SidebarTab[] = ['security', 'settings', 'sharing', 'emergency', 'logs', 'admin'];
+const TOOL_TABS: AppTab[] = ['security', 'settings', 'sharing', 'emergency', 'logs', 'admin'];
 
-// Shown in the phone top bar, where the sidebar is hidden
-const TAB_TITLES: Record<SidebarTab, string> = {
-  all: 'All Items',
-  login: 'Logins',
-  card: 'Cards',
-  note: 'Secure Notes',
-  file: 'Files',
-  favorites: 'Favorites',
-  trash: 'Trash',
-  security: 'Security Auditor',
-  settings: 'Settings & 2FA',
-  sharing: 'Team Sharing',
-  emergency: 'Emergency Access',
-  logs: 'Activity Logs',
-  admin: 'Admin Console',
-};
+// Which list page shows each item type
+const TYPE_TAB: Record<VaultItemType, AppTab> = { LOGIN: 'login', CARD: 'card', NOTE: 'note', FILE: 'file' };
 
 const ViewLoading = () => (
   <div className="flex-1 flex items-center justify-center gap-2 hud-label">
@@ -64,17 +50,20 @@ function App() {
   } = useAuthStore();
 
   const { fetchItems, fetchTrash, clearVault } = useVaultStore();
+  const vaultItems = useVaultStore(state => state.items);
+  const typeCounts: Record<VaultItemType, number> = { LOGIN: 0, CARD: 0, NOTE: 0, FILE: 0 };
+  for (const it of vaultItems) typeCounts[it.type] += 1;
 
   const [authView, setAuthView] = useState<'landing' | 'login' | 'register'>('landing');
-  const [activeTab, setActiveTab] = useState<SidebarTab>('all');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [selectedItem, setSelectedItem] = useState<DecryptedItem | null>(null);
-  // Phones: the sidebar is a drawer that slides in from the left
-  const [navOpen, setNavOpen] = useState(false);
   
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalEditItem, setModalEditItem] = useState<DecryptedItem | null>(null);
   const [modalDefaultType, setModalDefaultType] = useState<VaultItemType>('LOGIN');
+  // Where the add dialog grows from (the clicked tile or button)
+  const [modalOrigin, setModalOrigin] = useState<DOMRect | null>(null);
 
   // Auto-lock timer (15 minutes of inactivity)
   const AUTO_LOCK_TIMEOUT = 15 * 60 * 1000;
@@ -96,14 +85,6 @@ function App() {
     if (wasAuthenticated.current && !isAuthenticated) setAuthView('login');
     wasAuthenticated.current = isAuthenticated;
   }, [isAuthenticated]);
-
-  // Escape closes the phone drawer
-  useEffect(() => {
-    if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navOpen]);
 
   // Fetch items when vault is unlocked
   useEffect(() => {
@@ -151,6 +132,7 @@ function App() {
   };
 
   const handleEditItem = (item: DecryptedItem) => {
+    setModalOrigin(null);
     setModalEditItem(item);
     setModalDefaultType(item.type);
     setIsModalOpen(true);
@@ -159,8 +141,9 @@ function App() {
   // Newest item when the add dialog opened, to spot the one just created
   const newestBeforeAdd = useRef<string | null>(null);
 
-  const handleAddItem = (type: VaultItemType) => {
+  const handleAddItem = (type: VaultItemType, origin: DOMRect | null = null) => {
     newestBeforeAdd.current = useVaultStore.getState().items[0]?.id ?? null;
+    setModalOrigin(origin);
     setModalEditItem(null);
     setModalDefaultType(type);
     setIsModalOpen(true);
@@ -205,42 +188,17 @@ function App() {
 
   // Logged-in Dashboard
   return (
-    <div className="flex h-[100dvh] md:h-screen overflow-hidden text-slate-100 font-sans">
-      <Sidebar
+    <div className="flex flex-col h-[100dvh] md:h-screen overflow-hidden text-slate-100 font-sans">
+      <TopNav
         activeTab={activeTab}
         setActiveTab={(tab) => {
           setActiveTab(tab);
           setSelectedItem(null);
-          setNavOpen(false);
         }}
         onLock={lock}
-        open={navOpen}
-        onClose={() => setNavOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        {/* Phone top bar: opens the sidebar drawer. Hidden from tablet width up. */}
-        <header className="md:hidden h-14 shrink-0 flex items-center gap-2 px-2 pt-[env(safe-area-inset-top)] border-b border-white/[0.06] bg-[#0B0C0B]/95 backdrop-blur">
-          <button
-            onClick={() => setNavOpen(true)}
-            className="p-2.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/5"
-            aria-label="Open menu"
-            aria-expanded={navOpen}
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <h1 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-slate-100">{TAB_TITLES[activeTab]}</h1>
-          {!isToolTab && activeTab !== 'trash' && (
-            <button
-              onClick={() => handleAddItem(activeTab === 'card' ? 'CARD' : activeTab === 'note' ? 'NOTE' : activeTab === 'file' ? 'FILE' : 'LOGIN')}
-              className="p-2.5 rounded-lg text-brand-400 hover:bg-brand-400/10"
-              aria-label="Add item"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-          )}
-        </header>
-
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <main className="flex-1 min-h-0 flex overflow-hidden">
           <AnimatePresence mode="wait">
             <motion.div
@@ -260,13 +218,27 @@ function App() {
                 {activeTab === 'admin' && <AdminConsole />}
               </Suspense>
 
-              {!isToolTab && (
-                <>
+              {activeTab === 'home' && (
+                <CreateGallery
+                  counts={typeCounts}
+                  onCreate={handleAddItem}
+                  onView={type => {
+                    // Wide screens show the list and details side by side: open the first one right away
+                    const first = window.matchMedia('(min-width: 768px)').matches ? vaultItems.find(i => i.type === type) : undefined;
+                    setSelectedItem(first ?? null);
+                    setActiveTab(TYPE_TAB[type]);
+                  }}
+                />
+              )}
+
+              {!isToolTab && activeTab !== 'home' && (
+                // List and details in one framed panel, as wide as the navbar pill
+                <div className="flex-1 min-w-0 flex page-x pt-2 pb-3 md:pb-6">
+                <div className="flex-1 min-w-0 flex overflow-hidden md:rounded-2xl md:border md:border-white/[0.06] bg-[#0B0C0B]/60">
                   <VaultList
                     activeTab={activeTab}
                     selectedItemId={selectedItem?.id || null}
                     onSelectItem={(item) => setSelectedItem(item)}
-                    onAddItem={handleAddItem}
                   />
 
                   <DetailView
@@ -274,7 +246,8 @@ function App() {
                     onEdit={handleEditItem}
                     onClose={() => setSelectedItem(null)}
                   />
-                </>
+                </div>
+                </div>
               )}
             </motion.div>
           </AnimatePresence>
@@ -297,8 +270,8 @@ function App() {
               const newest = useVaultStore.getState().items[0];
               if (!wasEditing && newest && newest.id !== newestBeforeAdd.current) {
                 setSelectedItem(newest);
-                // Switch to "All items" unless the current list already shows this type
-                if (activeTab !== 'all' && activeTab !== newest.type.toLowerCase()) setActiveTab('all');
+                // Show it in its type's list, unless the current list already shows it
+                if (activeTab !== 'all' && activeTab !== TYPE_TAB[newest.type]) setActiveTab(TYPE_TAB[newest.type]);
                 return;
               }
               // Refresh details if we were editing it
@@ -309,6 +282,7 @@ function App() {
             }}
             editItem={modalEditItem}
             defaultType={modalDefaultType}
+            origin={modalOrigin}
           />
         )}
       </AnimatePresence>

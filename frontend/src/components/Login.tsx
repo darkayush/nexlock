@@ -35,7 +35,13 @@ export const Login: React.FC<LoginProps> = ({ onToggleRegister, onBack }) => {
         <p className="text-slate-400 text-sm text-center mb-6">
           {needs2Factor
             ? 'Enter the 6-digit verification code from your authenticator app.'
-            : 'Access your secure vault. Decrypted 100% client-side.'}
+            : (
+              <>
+                Your passwords, cards, notes and files.
+                <br />
+                Decrypted 100% client-side.
+              </>
+            )}
         </p>
 
         {error && (

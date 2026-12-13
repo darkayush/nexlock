@@ -1,6 +1,7 @@
-import React, { Component, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import React, { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { ModelInteractiveContext } from './hintContext.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /* ------------------------------------------------------------------------
@@ -74,6 +75,65 @@ export const ellipsize = (ctx: CanvasRenderingContext2D, text: string, maxW: num
   while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
   return `${t}…`;
 };
+
+/* ---------------- live typing (used by the add/edit form) ---------------- */
+
+/** A glowing box around the field being typed, in canvas pixels. */
+export interface TypingHighlight {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  alpha: number;
+}
+
+export const HIGHLIGHT = '#00E65B';
+
+export const drawHighlight = (ctx: CanvasRenderingContext2D, h?: TypingHighlight | null) => {
+  if (!h || h.alpha < 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = h.alpha;
+  roundedPath(ctx, h.x, h.y, h.w, h.h, 18);
+  ctx.fillStyle = 'rgba(0,230,91,0.08)';
+  ctx.fill();
+  ctx.shadowColor = 'rgba(0,230,91,0.9)';
+  ctx.shadowBlur = 22;
+  ctx.strokeStyle = HIGHLIGHT;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+};
+
+/**
+ * Draws text left-aligned at (x, y). While `pop` < 1 the last character rises
+ * and fades in. Returns where the text ends, for the caret.
+ */
+export const typedText = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, pop = 1) => {
+  const trimmed = text.replace(/\s+$/, '');
+  if (pop >= 1 || !trimmed) {
+    ctx.fillText(text, x, y);
+    return x + ctx.measureText(trimmed).width;
+  }
+  const head = trimmed.slice(0, -1);
+  ctx.fillText(head, x, y);
+  const lx = x + ctx.measureText(head).width;
+  const e = 1 - Math.pow(1 - pop, 3);
+  ctx.save();
+  ctx.globalAlpha *= e;
+  ctx.fillText(trimmed.slice(-1), lx, y + (1 - e) * 20);
+  ctx.restore();
+  return x + ctx.measureText(trimmed).width;
+};
+
+export const caretAt = (ctx: CanvasRenderingContext2D, x: number, baseline: number, size: number) => {
+  ctx.save();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = HIGHLIGHT;
+  ctx.fillRect(x + 6, baseline - size * 0.82, Math.max(3, size * 0.07), size * 0.95);
+  ctx.restore();
+};
+
+export const fontSize = (ctx: CanvasRenderingContext2D) => Number(/(\d+)px/.exec(ctx.font)?.[1] || 32);
 
 export const useFontsReady = () => {
   const [ready, setReady] = useState(false);
@@ -282,6 +342,7 @@ interface ModelStageProps {
 /** The canvas, lights and framing shared by every item model. */
 export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, label, children }) => {
   const [webgl] = useState(hasWebGL);
+  const interactive = useContext(ModelInteractiveContext);
   useEffect(() => () => void (document.body.style.cursor = ''), []);
   if (!webgl) return null;
 
@@ -296,6 +357,8 @@ export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, l
           gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
           aria-label={label}
           role="img"
+          // R3F turns pointer events back on for its canvas; switch them off for decoration
+          style={interactive ? undefined : { pointerEvents: 'none' }}
         >
           <StudioEnvironment />
           <ambientLight intensity={0.35} />
@@ -303,9 +366,9 @@ export const ModelStage: React.FC<ModelStageProps> = ({ height, cameraZ, hint, l
           <pointLight position={[-3, -1, 2]} intensity={6} distance={9} color="#00E65B" />
           {children}
         </Canvas>
-        <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] uppercase tracking-hud text-slate-500">
+        {interactive && <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] uppercase tracking-hud text-slate-500">
           {hint}
-        </span>
+        </span>}
       </div>
     </WebGLBoundary>
   );

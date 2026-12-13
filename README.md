@@ -430,9 +430,9 @@ Phone approval makes your phone the key for logins you choose (your bank, your e
 The **Files** section keeps documents, scans and photos next to your passwords. It replaces the separate NexVault app.
 
 **Use it:**
-1. Click **Files** in the sidebar, then **+ File** (or choose **File** as the type when adding an item).
+1. On the **Vault** home screen, click **New file** on the folder tile (or **View saved files** to see the ones you have).
 2. Choose a file or drop it on the box, give it a name and press **Save Item**. A progress bar shows the upload.
-3. Open the file in the list to **Download** it, or **Preview** it if it's an image. NexLock first checks the file against its fingerprint in your vault, then decrypts it on your device.
+3. Open the file in the list to see it as a **3D folder** (click it to slide the document out; see Round 6), then **Download** it, or **Preview** it if it's an image. NexLock first checks the file against its fingerprint in your vault, then decrypts it on your device.
 
 **Limits:** each file can be up to 25 MB, and each account up to 200 MB. The form shows how much space is left. Deleting a file from the Trash frees its space.
 
@@ -574,13 +574,22 @@ When you open a saved item, or add/edit one, NexLock now shows it as a **3D mode
 | **Card** | A payment card with real proportions (85.60 × 53.98 mm), chip and glossy finish | Front: name, number, expiry, network name. Back: magnetic stripe and security code. Style follows the number: Visa (black/green), Mastercard (graphite), Amex (silver), Discover (dark green). | Flips the card |
 | **Login** | A metal padlock | The site (from the URL, e.g. `github.com`), your username, and a **password strength meter**. The keyhole and meter glow **red (weak)**, **amber (fair)** or **green (strong)**. | Opens the shackle |
 | **Secure note** | A small stack of paper with a glowing green seal | The note's title and its first lines, fading out | Lifts the top sheet |
+| **File** (added in Round 14) | A dark blue glass folder with a document tucked inside | Front: a green lock and "Sealed on your device · AES-256-GCM". Document: a file-type tile (e.g. `PDF`), the name, size and the start of the SHA-256 fingerprint. The file's contents are **never** drawn, only grey placeholder lines. | Slides the document out of the folder |
 
 **How it's built:** `three.js` with `@react-three/fiber` (React bindings for three.js). Files are in `frontend/src/components/three/`:
 
 - `shared.tsx`: pieces all models use: the 3D stage and lights, drag/click/tilt behaviour, the shadow, and the safe "texture" helper (explained below).
 - `Card3D.tsx` + `cardFaces.ts`: the card model, and the drawing of its front and back.
+  - **Live typing in the add/edit form:** while you type, a glowing green box glides to that field on the card (item name, number, holder, expiry), each new character eases in, a caret blinks, and the card leans slightly toward the field. Typing the security code flips the card and highlights the code box on the back. With "reduce motion" on, the box and caret appear without animation.
 - `Lock3D.tsx`: the padlock model and its engraved face.
+  - **Live typing in the add/edit form:** the green box glides to the site (while typing the item name or URL), the username, or the strength meter (while typing the password). New letters ease in with a blinking caret, and every password keystroke makes the keyhole flare. The password itself is still never drawn.
 - `Note3D.tsx`: the paper stack, the curled top sheet and the seal.
+  - **Live typing in the add/edit form:** the green box glides to the title or the note text, new letters ease in with a blinking caret, and in a long note the text scrolls so the lines you are writing stay in view (it goes back to the start when you leave the field).
+- `File3D.tsx`: the folder, its front flap and the document inside.
+  - **Live typing in the add/edit form:** hovering or dragging a file over the drop zone opens the flap with a green outline; picking a file drops the new document into the folder while the lock flares; typing the name lifts the document out with a green box, easing letters and a caret on its title.
+- **Vault home** (`CreateGallery.tsx`): after unlocking, the screen is the four models as big tiles that fill the window (Logins, Cards, Secure notes, Files). Each tile has **View saved …** (with a count) and **New …**; clicking the model also adds one. The add form grows out of the tile. These tile models are decoration only (no hint, clicks go to the tile), set through `three/hintContext.ts`, which stays outside the three.js bundle. Their demo data lives in `three/demo.ts`, shared with the landing page.
+- **Two-column form:** on screens 768 px and wider the add/edit form shows the live model on the left and the fields on the right; on phones the model is a strip above the fields.
+- **Top navigation bar** (`TopNav.tsx`, replaces the old sidebar): the same floating pill as the landing page. Logo on the left; **Vault, All items, Favorites, Security, Settings** centred with the green underline on the current page; on the right a **More** drop-down (Trash, Team Sharing, Emergency Access, Activity Logs, Admin Console; on phones it lists every page) and a white **profile** button (email, session, Settings, Lock vault, Sign out). Items are only added from the home tiles, so the list pages have no add buttons.
 - `frontend/src/utils/passwordStrength.ts`: one shared strength rule. The Security Auditor uses it too, so the padlock colour and the auditor always agree:
   - **Weak:** under 12 characters, or fewer than 3 kinds of character (upper case, lower case, digits, symbols).
   - **Strong:** 16+ characters using all 4 kinds.
@@ -851,7 +860,7 @@ The test database, test files and accounts were deleted afterwards.
 | "Vault integrity check failed, so changes are disabled" | NexLock found that the vault on the server doesn't match what your device signed. Open **Security → Integrity** to see the details. Don't ignore it: this is the protection working. |
 | The browser tab still shows the old icon | Browsers cache favicons stubbornly. Close the tab and open the site again; if that doesn't work, clear the browser cache. |
 | The 3D model doesn't show | Open the item from the list. If it still doesn't show, open the browser console (Safari: **Develop → Show JavaScript Console**; Chrome: **View → Developer → JavaScript Console**) and look for `3D model failed to render`. |
-| On a phone, the item details are missing | That is by design. Phones show the list first. Tap an item to open it, and tap the back arrow to return. The menu button (top left) opens the sidebar. |
+| On a phone, the item details are missing | That is by design. Phones show the list first. Tap an item to open it, and tap the back arrow to return. The **Menu** button (top right) lists every other page. |
 | A page shows "Loading" for a moment the first time you open it | Normal. Pages like Settings now download only when first opened, which makes the first visit faster. |
 | Extension: login fails with "Origin mismatch" or "Authentication required" on the live site | The online server is still running code from before Round 12. Push the latest code so Railway redeploys, then try again. |
 | Extension: no **Fill** button for a login | The login's saved website address doesn't match this page. Edit the login in the web app and set its address, for example `https://github.com`. |

@@ -1,24 +1,23 @@
 import React, { useState } from 'react';
 import { useVaultStore } from '../store/vault.store.js';
 import type { DecryptedItem, VaultItemType } from '../store/vault.store.js';
-import { Search, Plus, Globe, CreditCard, FileText, Star, ShieldAlert, Paperclip } from 'lucide-react';
+import { Search, Globe, CreditCard, FileText, Star, ShieldAlert, Paperclip } from 'lucide-react';
 import { formatBytes } from '../utils/fileCrypto.js';
 
 interface VaultListProps {
   activeTab: string;
   selectedItemId: string | null;
   onSelectItem: (item: DecryptedItem) => void;
-  onAddItem: (type: VaultItemType) => void;
 }
 
 export const VaultList: React.FC<VaultListProps> = ({
   activeTab,
   selectedItemId,
   onSelectItem,
-  onAddItem,
 }) => {
   const { items, trashItems } = useVaultStore();
   const [searchTerm, setSearchTerm] = useState('');
+
 
   // 1. Determine base list (items or trashItems)
   const baseList = activeTab === 'trash' ? trashItems : items;
@@ -66,50 +65,20 @@ export const VaultList: React.FC<VaultListProps> = ({
   return (
     <div className={`${selectedItemId ? 'hidden md:flex' : 'flex'} w-full md:w-80 md:border-r border-white/5 bg-slate-950/20 flex-col h-full min-h-0 shrink-0 select-none`}>
       {/* Search Header */}
-      <div className="p-4 border-b border-white/5 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3.5" />
-          <input
-            type="text"
-            placeholder="Search vault..."
-            className="w-full bg-slate-900/40 border border-white/5 rounded-xl pl-9 pr-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/50 transition-all"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        {activeTab !== 'trash' && (
-          <div className="flex gap-1.5">
-            <button
-              onClick={() => onAddItem('LOGIN')}
-              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Login</span>
-            </button>
-            <button
-              onClick={() => onAddItem('CARD')}
-              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Card</span>
-            </button>
-            <button
-              onClick={() => onAddItem('NOTE')}
-              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Note</span>
-            </button>
-            <button
-              onClick={() => onAddItem('FILE')}
-              className="flex-1 min-w-0 py-2 md:py-1.5 px-1.5 rounded-lg border border-white/5 bg-slate-900/30 hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>File</span>
-            </button>
+      <div className="p-4 border-b border-white/5">
+        <div className="flex gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3.5" />
+            <input
+              type="text"
+              placeholder="Search vault..."
+              className="w-full bg-slate-900/40 border border-white/5 rounded-xl pl-9 pr-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/50 transition-all"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
-        )}
+
+        </div>
       </div>
 
       {/* List items */}
@@ -126,7 +95,7 @@ export const VaultList: React.FC<VaultListProps> = ({
             <ShieldAlert className="w-8 h-8 text-slate-700 mx-auto stroke-[1.5]" />
             <p className="font-medium text-slate-500">No items found</p>
             <p className="text-xs text-slate-600 max-w-[200px] mx-auto">
-              {searchTerm ? 'Try adjusting your search query.' : 'Create an item to get started.'}
+              {searchTerm ? 'Try adjusting your search query.' : 'Add one from the Vault page.'}
             </p>
           </div>
         ) : (

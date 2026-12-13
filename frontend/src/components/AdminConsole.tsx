@@ -107,7 +107,7 @@ export const AdminConsole: React.FC = () => {
   const isOwner = stats && stats.organizationsCount > 0;
 
   return (
-    <div className="flex-1 min-w-0 flex flex-col h-full bg-slate-950/20 backdrop-blur-md p-4 sm:p-6 md:p-8 overflow-y-auto">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-slate-950/20 backdrop-blur-md page-x py-4 sm:py-6 md:py-8 overflow-y-auto">
       {/* Title */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-white font-display">Admin Console</h1>
@@ -119,7 +119,7 @@ export const AdminConsole: React.FC = () => {
           <Shield className="w-12 h-12 text-slate-600 mb-4" />
           <h3 className="text-lg font-semibold text-slate-300">No organizations owned</h3>
           <p className="text-slate-500 text-sm mt-1 text-center max-w-sm">
-            You must create a team organization under the **Team Sharing** tab to access admin configurations.
+            You must create a team organization under the Team Sharing tab to access admin configurations.
           </p>
         </div>
       ) : (

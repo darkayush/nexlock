@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { DEMO_CARD, DEMO_FILE, DEMO_LOGIN, DEMO_NOTE } from '../three/demo.js';
 
 /* ------------------------------------------------------------------------
-   Landing section showing the three 3D item models with demo data.
+   Landing section showing the four 3D item models with demo data.
    three.js is only downloaded once this section scrolls near the screen,
    so the first paint of the landing page stays light.
    ------------------------------------------------------------------------ */
@@ -9,27 +10,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 const Card3D = lazy(() => import('../three/Card3D.js'));
 const Lock3D = lazy(() => import('../three/Lock3D.js'));
 const Note3D = lazy(() => import('../three/Note3D.js'));
-
-// Demo data only. The demo password is used to compute the strength glow; it is never drawn.
-const DEMO_CARD = {
-  title: 'Everyday Visa',
-  cardholder: 'Alex Morgan',
-  number: '4242424242424242',
-  expiration: '09/30',
-  cvc: '123',
-  revealNumber: false,
-  revealCvc: false,
-};
-const DEMO_LOGIN = {
-  title: 'GitHub',
-  url: 'https://github.com',
-  username: 'alex@example.com',
-  password: 'v9#Lq2!xTz7@Rk4pWm',
-};
-const DEMO_NOTE = {
-  title: 'Recovery codes',
-  body: 'Backup codes for my main accounts.\n\nKeep these offline as well. Each code works once.\n\nServer SSH key passphrase is stored in the team vault.',
-};
+const File3D = lazy(() => import('../three/File3D.js'));
 
 const useNearViewport = () => {
   const ref = useRef<HTMLDivElement>(null);
@@ -80,11 +61,11 @@ export const VaultShowcase: React.FC = () => {
         <span className="hud-label text-brand-400">Inside the vault</span>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-50">Every secret, sealed in its own shape.</h2>
         <p className="mt-4 text-sm leading-relaxed text-slate-400">
-          Cards, logins and notes are each encrypted on your device. Drag a model to spin it, click to open it.
+          Cards, logins, notes and files are each encrypted on your device. Drag a model to spin it, click to open it.
         </p>
       </div>
 
-      <div ref={ref} className="mt-12 grid gap-4 md:grid-cols-3">
+      <div ref={ref} className="mt-12 grid gap-4 md:grid-cols-2">
         <Tile
           index="CARD"
           title="Cards, masked by default"
@@ -108,6 +89,14 @@ export const VaultShowcase: React.FC = () => {
           near={near}
         >
           <Note3D {...DEMO_NOTE} height={MODEL_HEIGHT} />
+        </Tile>
+        <Tile
+          index="FILE"
+          title="Files only you can open"
+          body="Scans and documents are encrypted in your browser before upload, and their fingerprint is part of your vault's proof."
+          near={near}
+        >
+          <File3D {...DEMO_FILE} height={MODEL_HEIGHT} />
         </Tile>
       </div>
     </section>

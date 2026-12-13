@@ -30,6 +30,7 @@ import {
 const Card3D = lazy(() => import('./three/Card3D.js'));
 const Lock3D = lazy(() => import('./three/Lock3D.js'));
 const Note3D = lazy(() => import('./three/Note3D.js'));
+const File3D = lazy(() => import('./three/File3D.js'));
 
 interface DetailViewProps {
   item: DecryptedItem | null;
@@ -440,6 +441,20 @@ export const DetailView: React.FC<DetailViewProps> = ({ item, onEdit, onClose })
               </div>
             </div>
           </div>
+        )}
+
+        {/* 3D folder for encrypted files: shows name, size and fingerprint, never the contents */}
+        {item.type === 'FILE' && (
+          <Suspense fallback={<div className="h-[280px]" />}>
+            <File3D
+              key={item.id}
+              title={item.name}
+              fileName={item.data.fileName || ''}
+              size={item.data.size || 0}
+              mimeType={item.data.mimeType || ''}
+              sha256={item.data.sha256 || ''}
+            />
+          </Suspense>
         )}
 
         {item.type === 'FILE' && <FileDetails item={item} />}

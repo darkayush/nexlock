@@ -223,7 +223,7 @@ export const Landing: React.FC<LandingProps> = ({ onLogin, onRegister }) => (
             you can verify
           </h1>
           <p className="mx-auto mb-8 mt-5 max-w-[540px] text-[15px] leading-relaxed text-[#B4B4BB] md:text-base">
-            NexLock encrypts every credential on your device and anchors proof of your vault on Ethereum, so no one,
+            NexLock encrypts every password, card, note and file on your device and anchors proof of your vault on Ethereum, so no one,
             including our server, can read it or quietly change it.
           </p>
           <button onClick={onRegister} className="cta-green pointer-events-auto">

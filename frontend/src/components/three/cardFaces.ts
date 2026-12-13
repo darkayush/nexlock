@@ -4,7 +4,8 @@
    decrypted item; nothing is loaded from the network.
    ------------------------------------------------------------------------ */
 
-import { fitText, MONO, roundedPath, SANS } from './shared.js';
+import type { TypingHighlight } from './shared.js';
+import { caretAt, drawHighlight, fitText, fontSize, MONO, roundedPath, SANS, typedText } from './shared.js';
 
 export const FACE_W = 1024;
 export const FACE_H = 646; // ISO/IEC 7810 ID-1 ratio (85.60 x 53.98 mm)
@@ -31,6 +32,30 @@ export interface CardFaceData {
   cvc: string;
   revealNumber: boolean;
   revealCvc: boolean;
+}
+
+/** The parts of the card a form field can point at. */
+export type CardField = 'title' | 'number' | 'holder' | 'expiry' | 'cvc';
+
+/** Where each field sits on its face, in canvas pixels. The CVC is on the back. */
+export const FIELD_RECTS: Record<CardField, { x: number; y: number; w: number; h: number }> = {
+  title: { x: 50, y: 58, w: 620, h: 64 },
+  number: { x: 50, y: 346, w: FACE_W - 100, h: 96 },
+  holder: { x: 50, y: 488, w: 664, h: 104 },
+  expiry: { x: FACE_W - 282, y: 488, w: 232, h: 104 },
+  cvc: { x: 714, y: 236, w: 208, h: 152 },
+};
+
+/**
+ * Live-typing effects for the add/edit form: a glowing box around the field
+ * being typed, the newest character easing in, and a blinking caret.
+ */
+export interface FaceFx {
+  highlight?: TypingHighlight | null;
+  /** 0..1 progress of the newest character's entrance, per field (missing = settled). */
+  pop?: Partial<Record<CardField, number>>;
+  /** Field showing a caret right now (already accounts for blinking). */
+  caret?: CardField | null;
 }
 
 export const detectNetwork = (raw: string): Network => {
@@ -197,16 +222,20 @@ const contactless = (ctx: CanvasRenderingContext2D, x: number, y: number, color:
 
 /* ------------------------------ faces ------------------------------ */
 
-export const drawFront = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: CardFaceData) => {
+export const drawFront = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: CardFaceData, fx?: FaceFx) => {
   ctx.save();
   ctx.clearRect(0, 0, FACE_W, FACE_H);
   background(ctx, theme);
+  drawHighlight(ctx, fx?.highlight);
+  const pop = fx?.pop ?? {};
 
   // Top row: item name and network
   ctx.fillStyle = theme.muted;
   ctx.textBaseline = 'alphabetic';
-  fitText(ctx, (data.title || 'Card').toUpperCase(), '600', 30, SANS, 560);
-  ctx.fillText((data.title || 'Card').toUpperCase(), 72, 104);
+  const title = (data.title || 'Card').toUpperCase();
+  fitText(ctx, title, '600', 30, SANS, 560);
+  const titleEnd = typedText(ctx, title, 72, 104, data.title ? pop.title : 1);
+  if (fx?.caret === 'title') caretAt(ctx, data.title ? titleEnd : 72, 104, fontSize(ctx));
   networkMark(ctx, theme, FACE_W - 72, 112, theme.network === 'mastercard' ? 52 : 64);
 
   chip(ctx, 72, 196);
@@ -219,8 +248,9 @@ export const drawFront = (ctx: CanvasRenderingContext2D, theme: CardTheme, data:
   ctx.shadowColor = 'rgba(0,0,0,0.35)';
   ctx.shadowOffsetY = 2;
   ctx.shadowBlur = 2;
-  ctx.fillText(number, 72, 418);
+  const numberEnd = typedText(ctx, number, 72, 418, pop.number);
   ctx.shadowColor = 'transparent';
+  if (fx?.caret === 'number') caretAt(ctx, digitsOnly(data.number) ? numberEnd : 72, 418, fontSize(ctx));
 
   // Bottom row: holder and expiry
   ctx.fillStyle = theme.muted;
@@ -231,14 +261,20 @@ export const drawFront = (ctx: CanvasRenderingContext2D, theme: CardTheme, data:
   ctx.fillStyle = theme.ink;
   const holder = (data.cardholder || 'YOUR NAME').toUpperCase();
   fitText(ctx, holder, '600', 36, SANS, FACE_W - 420);
-  ctx.fillText(holder, 72, 566);
+  if (!data.cardholder) ctx.globalAlpha = 0.45;
+  const holderEnd = typedText(ctx, holder, 72, 566, data.cardholder ? pop.holder : 1);
+  ctx.globalAlpha = 1;
+  if (fx?.caret === 'holder') caretAt(ctx, data.cardholder ? holderEnd : 72, 566, fontSize(ctx));
   ctx.font = `500 36px ${MONO}`;
-  ctx.fillText(data.expiration || 'MM/YY', FACE_W - 260, 566);
+  if (!data.expiration) ctx.globalAlpha = 0.45;
+  const expiryEnd = typedText(ctx, data.expiration || 'MM/YY', FACE_W - 260, 566, data.expiration ? pop.expiry : 1);
+  ctx.globalAlpha = 1;
+  if (fx?.caret === 'expiry') caretAt(ctx, data.expiration ? expiryEnd : FACE_W - 260, 566, 36);
 
   ctx.restore();
 };
 
-export const drawBack = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: CardFaceData) => {
+export const drawBack = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: CardFaceData, fx?: FaceFx) => {
   ctx.save();
   ctx.clearRect(0, 0, FACE_W, FACE_H);
   background(ctx, theme);
@@ -266,10 +302,13 @@ export const drawBack = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: 
   ctx.fillRect(px + pw + 16, py, 180, ph);
   ctx.fillStyle = '#111';
   ctx.font = `600 44px ${MONO}`;
-  ctx.textAlign = 'center';
   const cvc = data.cvc ? (data.revealCvc ? data.cvc : '•'.repeat(data.cvc.length)) : '•••';
-  ctx.fillText(cvc, px + pw + 16 + 90, py + 60);
-  ctx.textAlign = 'left';
+  // Centred in the white box; drawn left-aligned so the newest character can ease in
+  const cvcX = px + pw + 16 + 90 - ctx.measureText(cvc).width / 2;
+  if (!data.cvc) ctx.globalAlpha = 0.35;
+  const cvcEnd = typedText(ctx, cvc, cvcX, py + 60, data.cvc ? fx?.pop?.cvc : 1);
+  ctx.globalAlpha = 1;
+  if (fx?.caret === 'cvc') caretAt(ctx, data.cvc ? cvcEnd : cvcX, py + 60, 44);
 
   ctx.fillStyle = theme.muted;
   ctx.font = `500 18px ${MONO}`;
@@ -281,5 +320,7 @@ export const drawBack = (ctx: CanvasRenderingContext2D, theme: CardTheme, data: 
   ctx.fillText('Your keys never leave your browser.', 72, 504);
 
   networkMark(ctx, theme, FACE_W - 72, FACE_H - 64, theme.network === 'mastercard' ? 40 : 48);
+  // Drawn last so the glow sits over the white code box
+  drawHighlight(ctx, fx?.highlight);
   ctx.restore();
 };

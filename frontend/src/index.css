@@ -118,6 +118,29 @@
 }
 
 
+/* ---------------- App pages: same width as the navbar pill ---------------- */
+@layer components {
+  /* Side padding that puts page content exactly under the navbar pill (max 1180px wide,
+     inset like the nav's header padding). The page itself stays full width, so its
+     scrollbar sits at the window edge. */
+  .page-x {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  @media (min-width: 640px) {
+    .page-x {
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
+  }
+  @media (min-width: 768px) {
+    .page-x {
+      padding-left: max(2rem, calc((100% - 1180px) / 2));
+      padding-right: max(2rem, calc((100% - 1180px) / 2));
+    }
+  }
+}
+
 /* ---------------- Hero: corridor scene ---------------- */
 @layer components {
   /* Black pill tag floating on the hero core */
