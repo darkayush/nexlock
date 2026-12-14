@@ -1,5 +1,5 @@
 # NexLock: one container that runs the API and serves the web app.
-# Used by Railway (see railway.json and DEPLOY.md); works with any Docker host.
+# Used by Railway (see railway.json and docs/deployment.md); works with any Docker host.
 
 # ---- 1. Build the web app ---------------------------------------------------
 FROM node:22-slim AS frontend

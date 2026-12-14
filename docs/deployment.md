@@ -142,7 +142,7 @@ VITE_ANCHOR_EXPLORER_TX_URL=https://sepolia.etherscan.io/tx/
 
 ## Optional: where encrypted files are stored
 
-NexLock's **Files** section (README section 4.8) works without any setup. Files are encrypted in the browser, and by default the encrypted bytes are kept in the Postgres database. On the free plan the database volume is only 0.5 GB, so each account gets 200 MB and each file can be up to 25 MB. You can change these limits with two variables:
+NexLock's **Files** section ([setup: store files encrypted](setup.md#store-files-encrypted)) works without any setup. Files are encrypted in the browser, and by default the encrypted bytes are kept in the Postgres database. On the free plan the database volume is only 0.5 GB, so each account gets 200 MB and each file can be up to 25 MB. You can change these limits with two variables:
 
 ```
 FILES_MAX_MB=25
