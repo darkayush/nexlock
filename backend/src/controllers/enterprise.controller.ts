@@ -240,17 +240,15 @@ export const inviteOrgMember = async (req: Request, res: Response) => {
       where: { email },
     });
 
-    if (!invitee) {
-      return res.status(404).json({ error: 'Invited user not found on NexLock' });
-    }
+    // "No NexLock account" and "already a member" return one identical response,
+    // so this endpoint cannot be used to tell whether an email is registered
+    // (account enumeration). Only a genuinely new, invitable user gets a 201.
+    const existing = invitee
+      ? await prisma.organizationMember.findFirst({ where: { orgId, userId: invitee.id } })
+      : null;
 
-    // Check if already a member
-    const existing = await prisma.organizationMember.findFirst({
-      where: { orgId, userId: invitee.id },
-    });
-
-    if (existing) {
-      return res.status(400).json({ error: 'User is already a member of this organization' });
+    if (!invitee || existing) {
+      return res.status(409).json({ error: 'That email cannot be added to this organization.' });
     }
 
     const member = await prisma.organizationMember.create({
@@ -492,12 +490,11 @@ export const nominateTrustee = async (req: Request, res: Response) => {
       where: { email: trusteeEmail },
     });
 
-    if (!trustee) {
-      return res.status(404).json({ error: 'Trustee email is not registered on NexLock' });
-    }
-
-    if (trustee.id === grantorId) {
-      return res.status(400).json({ error: 'You cannot nominate yourself as a trustee' });
+    // "No NexLock account", "that's you" and "already a trustee" all return one
+    // identical response, so this endpoint cannot be used to tell whether an
+    // email is registered (account enumeration).
+    if (!trustee || trustee.id === grantorId) {
+      return res.status(409).json({ error: 'That email cannot be nominated as a trustee.' });
     }
 
     // Check if already nominated
@@ -506,7 +503,7 @@ export const nominateTrustee = async (req: Request, res: Response) => {
     });
 
     if (existing && existing.status !== 'REVOKED') {
-      return res.status(400).json({ error: 'This user is already nominated as a trustee' });
+      return res.status(409).json({ error: 'That email cannot be nominated as a trustee.' });
     }
 
     // A revoked agreement can be renewed with a freshly wrapped key
@@ -814,7 +811,23 @@ const removeMemberSchema = z.object({
     .array(z.object({ membershipId: uuidSchema, encryptedOrgKey: rsaCiphertextSchema }))
     .min(1)
     .max(1000),
+  // Every org secret (e.g. .env) re-encrypted under the new org key, so a removed
+  // member who kept the old key can no longer read them. Must cover exactly the
+  // org's current secrets. Empty when the org has none.
+  rewrappedSecrets: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        name: encryptedPayloadSchema(4 * 1024),
+        encryptedData: encryptedPayloadSchema(256 * 1024),
+      })
+    )
+    .max(5000)
+    .optional()
+    .default([]),
 });
+
+class SecretsCoverageError extends Error {}
 
 export const removeAdminMember = async (req: Request, res: Response) => {
   try {
@@ -867,23 +880,48 @@ export const removeAdminMember = async (req: Request, res: Response) => {
       });
     }
 
-    await prisma.$transaction([
-      prisma.organizationMember.delete({ where: { id: membershipId } }),
-      ...body.rotatedKeys.map(k =>
-        prisma.organizationMember.update({
+    const orgId = membership.orgId;
+    await prisma.$transaction(async tx => {
+      // Rotating the org key is pointless if the shared secrets stay encrypted
+      // under the old one, so require every current secret to be re-encrypted.
+      // Checked inside the transaction so a secret added meanwhile is not missed.
+      const secretIds = (await tx.orgSecret.findMany({ where: { orgId }, select: { id: true } })).map(s => s.id);
+      const providedIds = new Set(body.rewrappedSecrets.map(s => s.id));
+      const coversSecrets =
+        providedIds.size === body.rewrappedSecrets.length &&
+        providedIds.size === secretIds.length &&
+        secretIds.every(id => providedIds.has(id));
+      if (!coversSecrets) throw new SecretsCoverageError();
+
+      await tx.organizationMember.delete({ where: { id: membershipId } });
+      for (const k of body.rotatedKeys) {
+        await tx.organizationMember.update({
           where: { id: k.membershipId },
           data: { encryptedOrgKey: k.encryptedOrgKey },
-        })
-      ),
-    ]);
+        });
+      }
+      // Scope by orgId as well, so an id outside this org cannot be written
+      for (const s of body.rewrappedSecrets) {
+        await tx.orgSecret.updateMany({
+          where: { id: s.id, orgId },
+          data: { name: s.name, encryptedData: s.encryptedData },
+        });
+      }
+    });
 
     await logActivity(
       userId,
       'ORG_MEMBER_REMOVED',
-      `Removed member membership: ${membershipId}; organization key rotated for ${rotatedIds.size} member(s)`
+      `Removed member membership: ${membershipId}; organization key rotated for ${rotatedIds.size} member(s) and ${body.rewrappedSecrets.length} secret(s) re-encrypted`
     );
     res.json({ success: true, message: 'Member removed and organization key rotated' });
   } catch (error) {
+    if (error instanceof SecretsCoverageError) {
+      return res.status(400).json({
+        error: 'Removing a member requires every shared secret to be re-encrypted under the new organization key',
+        code: 'SECRETS_REWRAP_REQUIRED',
+      });
+    }
     console.error('removeAdminMember error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

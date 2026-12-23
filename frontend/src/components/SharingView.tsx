@@ -10,6 +10,7 @@ import {
   rsaUnwrap,
 } from '../utils/crypto.js';
 import { Users, Building, Sparkles, Loader2, Plus, Mail, ShieldAlert } from 'lucide-react';
+import { EnvSecretsPanel } from './EnvSecretsPanel.js';
 
 interface OrganizationMembership {
   id: string;
@@ -330,18 +331,21 @@ export const SharingView: React.FC = () => {
                 {orgs.map((o) => (
                   <div
                     key={o.id}
-                    className="p-5 rounded-2xl border border-white/5 bg-slate-900/10 hover:border-white/10 transition-all flex items-center justify-between"
+                    className="p-5 rounded-2xl border border-white/5 bg-slate-900/10 hover:border-white/10 transition-all"
                   >
-                    <div>
-                      <h4 className="font-bold text-slate-200 text-base">{o.organization.name}</h4>
-                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-brand-400"></span>
-                        <span>Role: {o.role}</span>
-                      </p>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-bold text-slate-200 text-base">{o.organization.name}</h4>
+                        <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-brand-400"></span>
+                          <span>Role: {o.role}</span>
+                        </p>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-300">
+                        Zero-Knowledge Verified
+                      </div>
                     </div>
-                    <div className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-300">
-                      Zero-Knowledge Verified
-                    </div>
+                    <EnvSecretsPanel org={o} />
                   </div>
                 ))}
               </div>

@@ -386,6 +386,22 @@ The test database, test files and accounts were deleted afterwards.
 - **Emergency access:** a trustee can see your file items but can't download the files yet.
 - **Files are kept whole in memory** while being encrypted, which is why the limit is 25 MB.
 
+## Round 16: Shared .env secrets, and account-enumeration fix
+
+**Shared .env secrets in team vaults.** Team sharing previously only exchanged the organization key between members; there was nowhere to put a shared secret. A team can now store project env files in an organization vault.
+
+| Part | What it does |
+|---|---|
+| Model | New `OrgSecret` table (migration `20261219000000_org_shared_secrets`). Stores only ciphertext: an encrypted name and an encrypted body per secret. |
+| Crypto | Each secret is encrypted in the browser with the organization's symmetric key (AES-256-GCM), bound by AAD to `org-secret\|<orgId>\|<id>\|<field>` so it can't be swapped between secrets, fields or orgs. The server never holds the org key in the clear. |
+| Access | Any member reads and copies; only an Owner or Admin creates, edits or deletes. Every endpoint checks org membership; writes are role-gated and scoped by `{id, orgId}`. |
+| UI | A **Shared .env Secrets** panel on each team card (`EnvSecretsPanel.tsx`): paste a `.env`, reveal, copy (clipboard clears after 30 s), edit, delete. |
+| Files | `backend/src/controllers/orgsecret.controller.ts`, routes under `/enterprise/org/:orgId/secrets`, `frontend/src/components/EnvSecretsPanel.tsx`, `aad.orgSecret` + `importAesKeyRaw` in `crypto.ts`. |
+
+**Rotate-and-rewrap on member removal.** Removing a member already rotated the org key; now it also re-encrypts **every** shared secret under the new key, in the same transaction, so an old key the removed member kept opens nothing. The server rejects a removal (`400 SECRETS_REWRAP_REQUIRED`) unless the re-encrypted secrets cover exactly the org's current secrets, checked inside the transaction. Removal now needs the vault unlocked, because the rewrap happens in the browser. Forward-only: a removed member may already have copied the plaintext, so rotate the real credentials at their source too. (`removeAdminMember`, `AdminConsole.tsx`.)
+
+**Account-enumeration fix.** `nominateTrustee` and `inviteOrgMember` used to answer with a distinct "not registered on NexLock" / "not found on NexLock", a clean oracle for guessing which emails have accounts. Both now return one generic `409` whether the email has no account or is already a trustee/member, so a fresh probe cannot confirm non-existence. (`getUserPublicKey` still reveals existence by design, because the client needs the key to wrap to it.)
+
 ## Round 15: Full check of every feature and security part
 
 Everything was tested again from scratch on a throwaway database, which was deleted afterwards. The web app ran in a real (headless) Chrome against the real backend.

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../utils/api.js';
-import { rsaWrap } from '../utils/crypto.js';
+import { rsaWrap, rsaUnwrap, importAesKeyRaw, encryptData, decryptData, aad } from '../utils/crypto.js';
+import { useAuthStore } from '../store/auth.store.js';
 import { Building, Users, FolderLock, Trash2, Shield, Loader2 } from 'lucide-react';
 
 interface OrgDetail {
@@ -34,6 +35,7 @@ export const AdminConsole: React.FC = () => {
     organizations: OrgDetail[];
   } | null>(null);
 
+  const { privateKey } = useAuthStore();
   const [members, setMembers] = useState<Membership[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -63,6 +65,11 @@ export const AdminConsole: React.FC = () => {
       return;
     }
 
+    if (!privateKey) {
+      alert('Unlock your vault before removing a member: the organization key and its secrets are re-encrypted in your browser.');
+      return;
+    }
+
     try {
       setDeletingId(membershipId);
 
@@ -71,22 +78,48 @@ export const AdminConsole: React.FC = () => {
 
       // The removed member could have kept the old org key, so generate a new one
       // and wrap it to the public key of every member who stays (including us).
-      // NOTE: when team vault items exist, they must be re-encrypted with the new key too.
       const remaining = members.filter(m => m.orgId === removed.orgId && m.id !== membershipId);
-      const newOrgKey = window.crypto.getRandomValues(new Uint8Array(32));
+      const newOrgKeyRaw = window.crypto.getRandomValues(new Uint8Array(32));
 
       const rotatedKeys = await Promise.all(
         remaining.map(async m => {
           const keyRes = await api.get(`/enterprise/users/${encodeURIComponent(m.user.email)}/public-key`);
           return {
             membershipId: m.id,
-            encryptedOrgKey: await rsaWrap(newOrgKey, keyRes.data.publicKey),
+            encryptedOrgKey: await rsaWrap(newOrgKeyRaw, keyRes.data.publicKey),
           };
         })
       );
-      newOrgKey.fill(0);
 
-      await api.delete(`/enterprise/admin/members/${membershipId}`, { data: { rotatedKeys } });
+      // Re-encrypt every shared secret under the new org key, so the old key the
+      // removed member may have kept no longer opens them. Decrypt with the old
+      // key (unwrapped from our own membership), re-encrypt with the new one; the
+      // AAD (orgId|id|field) is unchanged, so swap-protection is preserved.
+      const newOrgKey = await importAesKeyRaw(newOrgKeyRaw);
+      newOrgKeyRaw.fill(0);
+
+      const myOrgs = await api.get('/enterprise/org');
+      const myMembership = myOrgs.data.find((o: any) => o.orgId === removed.orgId);
+      if (!myMembership?.encryptedOrgKey) throw new Error('Could not load the current organization key.');
+      const oldRaw = await rsaUnwrap(myMembership.encryptedOrgKey, privateKey);
+      const oldOrgKey = await importAesKeyRaw(oldRaw);
+      oldRaw.fill(0);
+
+      const listRes = await api.get(`/enterprise/org/${removed.orgId}/secrets`);
+      const rewrappedSecrets = await Promise.all(
+        (listRes.data.secrets as { id: string }[]).map(async meta => {
+          const full = await api.get(`/enterprise/org/${removed.orgId}/secrets/${meta.id}`);
+          const name = await decryptData(full.data.secret.name, oldOrgKey, aad.orgSecret(removed.orgId, meta.id, 'name'));
+          const body = await decryptData(full.data.secret.encryptedData, oldOrgKey, aad.orgSecret(removed.orgId, meta.id, 'data'));
+          return {
+            id: meta.id,
+            name: await encryptData(name, newOrgKey, aad.orgSecret(removed.orgId, meta.id, 'name')),
+            encryptedData: await encryptData(body, newOrgKey, aad.orgSecret(removed.orgId, meta.id, 'data')),
+          };
+        })
+      );
+
+      await api.delete(`/enterprise/admin/members/${membershipId}`, { data: { rotatedKeys, rewrappedSecrets } });
       await fetchAdminData();
     } catch (e: any) {
       console.error('Failed to remove member:', e);

@@ -15,6 +15,7 @@ Passwords, cards, notes and files are encrypted in your browser before they leav
 - **Blockchain anchoring:** global fingerprints written to the `NexLockAnchor` contract and verified client-side.
 - **Strong login:** TOTP 2FA, passkeys (WebAuthn), rotating refresh tokens, rate limits, auto-lock.
 - **Sharing:** teams and time-locked emergency access via RSA-OAEP 3072 key exchange.
+- **Shared .env secrets:** share project env files inside a team vault, end-to-end encrypted under the org key; the org key rotates and every secret is re-encrypted when a member is removed.
 - **Browser extension:** phishing-aware autofill with the same in-browser crypto.
 - **Phone approval:** chosen logins unlock only after you approve on your phone.
 - **Encrypted files:** per-file keys, stored in Postgres or any S3-compatible bucket.

@@ -258,7 +258,19 @@ export const aad = {
   vaultItem: (itemId: string, type: string, field: 'name' | 'data') =>
     `nexlock/v2|vault-item|${itemId}|${type}|${field}`,
   privateKey: (userId: string) => `nexlock/v2|private-key|${userId}`,
+  // Organization shared secret (e.g. a .env file), bound to its org and id so
+  // the server cannot move a ciphertext to another secret, field or org.
+  orgSecret: (orgId: string, secretId: string, field: 'name' | 'data') =>
+    `nexlock/v2|org-secret|${orgId}|${secretId}|${field}`,
 };
+
+/** Imports raw 256-bit key bytes (e.g. an unwrapped org key) as an AES-GCM key. */
+export async function importAesKeyRaw(raw: Uint8Array, extractable = false): Promise<CryptoKey> {
+  return globalThis.crypto.subtle.importKey('raw', raw as any, { name: 'AES-GCM', length: 256 }, extractable, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
 
 /* -------------------------------------------------------------------------
    RSA-OAEP key wrapping (sharing keys, org keys, emergency access)

@@ -23,6 +23,13 @@ import {
   getAdminMembers,
   removeAdminMember,
 } from '../controllers/enterprise.controller.js';
+import {
+  listOrgSecrets,
+  getOrgSecret,
+  createOrgSecret,
+  updateOrgSecret,
+  deleteOrgSecret,
+} from '../controllers/orgsecret.controller.js';
 
 const router = Router();
 
@@ -42,6 +49,13 @@ router.get('/users/:email/public-key', getUserPublicKey);
 router.post('/org', createOrganization);
 router.get('/org', listOrganizations);
 router.post('/org/:orgId/members', inviteOrgMember);
+
+// Shared secrets (e.g. project .env files). Read: any member. Write: OWNER/ADMIN.
+router.get('/org/:orgId/secrets', listOrgSecrets);
+router.post('/org/:orgId/secrets', createOrgSecret);
+router.get('/org/:orgId/secrets/:secretId', getOrgSecret);
+router.put('/org/:orgId/secrets/:secretId', updateOrgSecret);
+router.delete('/org/:orgId/secrets/:secretId', deleteOrgSecret);
 
 // Biometrics Registration
 router.get('/biometric/register/options', getBiometricRegisterOptions);

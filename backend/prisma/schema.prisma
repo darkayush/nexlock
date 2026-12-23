@@ -83,6 +83,26 @@ model Organization {
   createdAt DateTime             @default(now())
   members   OrganizationMember[]
   items     VaultItem[]
+  secrets   OrgSecret[]
+}
+
+// A shared secret (e.g. a project .env file) scoped to an organization.
+// name and encryptedData are AES-256-GCM under the organization's symmetric key,
+// which the server never sees in the clear (it is wrapped to each member's RSA
+// public key in OrganizationMember.encryptedOrgKey). The server stores only
+// ciphertext. The client generates `id` so the ciphertext can be AAD-bound to it.
+model OrgSecret {
+  id            String       @id @default(uuid())
+  orgId         String
+  organization  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name          String // {v,ciphertext,iv} under org key, AAD: nexlock/v2|org-secret|<orgId>|<id>|name
+  encryptedData String // {v,ciphertext,iv} under org key, AAD: ...|data  (the .env body)
+  createdById   String // user id of the ADMIN/OWNER who created it (label only)
+  updatedById   String // user id of the last ADMIN/OWNER who edited it (label only)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([orgId])
 }
 
 model OrganizationMember {
